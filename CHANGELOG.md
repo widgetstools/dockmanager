@@ -6,6 +6,8 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-22
+
 ### Added
 - **Popout windows** — a panel can move to its own browser window from its header, its tab's context menu or `api.popoutPanel()`, keeping its state, and returns to its exact place when the window closes. Popouts are saved with the layout. New options `allowPopout`, `popoutUrl`, `popoutAdapter`, `onPopoutOpened`, `onPopoutClosed`, `onPopoutFailed`, and `PanelConfig.allowPopout`
 - `createOpenFinPopoutAdapter()` — opens popouts as OpenFin windows (not yet tested in an OpenFin runtime)
