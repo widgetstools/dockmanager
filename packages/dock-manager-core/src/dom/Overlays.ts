@@ -1,5 +1,7 @@
 import type { PanelConfig, DockManagerState } from '../types/dock';
+import { type DockResourceStrings, defaultResourceStrings } from '../types/resourceStrings';
 import { iconRestore } from './icons';
+import { setLabel } from './labels';
 import {
   CompositeDisposable,
   MutableDisposable,
@@ -40,7 +42,7 @@ export class MaximizeOverlayView {
   private readonly disposables = new CompositeDisposable();
   private readonly contentSlot = new MutableDisposable();
 
-  constructor(panelId: string, panel: PanelConfig, callbacks: MaximizeOverlayViewCallbacks) {
+  constructor(panelId: string, panel: PanelConfig, callbacks: MaximizeOverlayViewCallbacks, strings: DockResourceStrings = defaultResourceStrings) {
     this.panelId = panelId;
     this.panel = panel;
     this.callbacks = callbacks;
@@ -63,7 +65,7 @@ export class MaximizeOverlayView {
     const restoreBtn = el('button', 'padding:4px;color:hsl(var(--dock-text-muted));cursor:pointer;background:none;border:none;display:flex;align-items:center;transition:color 0.15s;');
     restoreBtn.setAttribute('data-action', 'restore');
     restoreBtn.setAttribute('data-panel-id', panelId);
-    restoreBtn.title = 'Restore';
+    setLabel(restoreBtn, 'restore', strings);
     restoreBtn.innerHTML = iconRestore();
     this.disposables.add(
       listenEvent(restoreBtn, 'mouseenter', () => { restoreBtn.style.color = 'hsl(var(--dock-text))'; }),

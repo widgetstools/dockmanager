@@ -5,6 +5,7 @@ import type { PanelApi } from '../api/PanelApi';
 import type { IDisposable } from '../utils/lifecycle';
 import { genId } from '../layout/LayoutTree';
 import { canPopout } from '../reducer/dockReducer';
+import { relabel } from './labels';
 import { KeyboardManager } from './KeyboardManager';
 import { PopoutView } from './views/PopoutView';
 import {
@@ -36,7 +37,8 @@ export interface PopoutOptions {
 
 export interface PopoutControllerHost {
   rootEl: HTMLElement;
-  options: () => PopoutOptions & { resourceStrings?: Partial<DockResourceStrings> };
+  options: () => PopoutOptions;
+  strings: DockResourceStrings;
   getState: () => DockManagerState;
   dispatch: (action: DockAction, undoable?: boolean) => void;
   createContent: (panelId: string, container: HTMLElement) => IDisposable;
@@ -121,6 +123,8 @@ export class PopoutController {
 
   updateTheme(): void { for (const { view } of this.entries.values()) if (view) this.host.applyTheme(view.element); }
 
+  relabel(): void { for (const { view } of this.entries.values()) if (view) relabel(view.element, this.host.strings); }
+
   dispose(): void {
     if (this.disposed) return;
     this.disposed = true;
@@ -191,7 +195,7 @@ export class PopoutController {
       onActivate: () => { if (host.getState().activePaneId !== panelId) host.dispatch({ type: 'SET_ACTIVE_PANE', panelId }); },
       onResize: (width, height) => host.getPanelApi(panelId)._setDimensions({ width, height }),
       createContent: (container) => host.createContent(panelId, container),
-    }, host.options().resourceStrings);
+    }, host.strings);
     host.applyTheme(view.element);
     entry.keyboard = new KeyboardManager({
       containerElement: view.element, dispatch: (a) => host.dispatch(a), getState: host.getState,

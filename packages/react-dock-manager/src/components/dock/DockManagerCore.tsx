@@ -248,7 +248,7 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
       dockRef.current.updateOptions({
         ...(theme !== undefined && { theme }),
         ...(allowRootDock !== undefined && { allowRootDock }),
-        ...(resourceStrings !== undefined && { resourceStrings }),
+        resourceStrings, // undefined brings the defaults back
       });
     }, [themeKey, allowRootDock, resourceStrings]); // eslint-disable-line react-hooks/exhaustive-deps
 

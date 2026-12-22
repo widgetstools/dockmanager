@@ -15,6 +15,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 - `POPOUT_PANEL` hid the panel without opening a window
+- **`resourceStrings` had no effect**: custom labels now reach every button and menu, including popout windows, and changing or clearing them applies at once. "Close to the Right" and the hide/show header labels can be translated too (`closeToRight`, `hideHeader`, `showHeader`), and the Angular component has a `resourceStrings` input
 
 ## [1.1.0] - 2026-10-04
 

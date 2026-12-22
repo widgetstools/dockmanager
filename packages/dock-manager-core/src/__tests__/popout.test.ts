@@ -219,4 +219,32 @@ describe('popout windows', () => {
     expect(el.querySelector('button[data-action="popout"]')).toBe(button);
     expect(await d.api.popoutPanel('a')).toBe(true);
   });
+
+  it('labels buttons and menus with resourceStrings, and follows changes in place', async () => {
+    const state = makeState(group('g', 'a', 'b', 'c'));
+    state.panels.set('f', { id: 'f', title: 'F' });
+    state.placements.set('f', { type: 'floating', x: 0, y: 0, width: 300, height: 200, zIndex: 1 });
+    const d = start(state, { resourceStrings: { float: 'Flotar', dock: 'Acoplar', close: undefined } });
+    await flush();
+    await d.api.popoutPanel('b');
+    const float = el.querySelector<HTMLElement>('button[data-action="float"]')!;
+    const dockBack = el.querySelector<HTMLElement>('button[data-action="dock-back"]')!;
+    const inPopout = wins[0].document.querySelector<HTMLElement>('[data-action="dock-popout"]')!;
+    const menu = () => {
+      el.querySelector('[data-tab-id="a"]')!.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true }));
+      return Array.from(document.querySelectorAll('.dock-context-menu-item'), (e) => e.textContent);
+    };
+    expect([float.title, dockBack.title, inPopout.title]).toEqual(['Flotar', 'Acoplar', 'Acoplar']);
+    expect(menu()).toEqual(expect.arrayContaining(['Close', 'Flotar']));
+
+    d.updateOptions({ resourceStrings: { float: 'Flutuar', closeToRight: 'Fechar à direita' } });
+    expect([float.title, float.getAttribute('aria-label'), dockBack.title, inPopout.title]).toEqual(['Flutuar', 'Flutuar', 'Dock', 'Dock']);
+    expect(float.isConnected).toBe(true);
+    expect(menu()).toEqual(expect.arrayContaining(['Flutuar', 'Fechar à direita']));
+
+    d.updateOptions({ resourceStrings: undefined });
+    expect(float.title).toBe('Float');
+    d.updateOptions({ theme: 'dark' });
+    expect(float.title).toBe('Float');
+  });
 });
