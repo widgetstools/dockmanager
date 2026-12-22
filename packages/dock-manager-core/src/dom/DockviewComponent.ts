@@ -3,8 +3,8 @@ import type {
   FloatingPanel, DockPosition, PreventableDockEvent, DockEdge, Placement,
 } from '../types/dock';
 import { createPreventableEvent } from '../types/dock';
-import { dockReducer, canPopout, type DockAction } from '../reducer/dockReducer';
-import { findFirstTabGroup, findTabGroupForPanel, findTabGroupById, syncIdCounter } from '../layout/LayoutTree';
+import { dockReducer, canPopout, canDrop, type DockAction } from '../reducer/dockReducer';
+import { findTabGroupForPanel, findTabGroupById, syncIdCounter } from '../layout/LayoutTree';
 import { checkLayoutInvariants, findLostPanels } from '../layout/layoutInvariants';
 import { PanelApi } from '../api/PanelApi';
 import { DockviewApi } from '../api/DockviewApi';
@@ -12,7 +12,7 @@ import { DragManager as DockDragManager } from './DragManager';
 import { FocusManager } from './FocusManager';
 import { KeyboardManager } from './KeyboardManager';
 import { StateHistoryManager } from './StateHistoryManager';
-import { PanelFinder } from './Overlays';
+import { PanelFinder, PaneNavigator } from './Overlays';
 import { MaximizeOverlayView } from './Overlays';
 import { TabGroupView, type TabGroupViewCallbacks } from './views/TabGroupView';
 import { SplitView } from './views/SplitView';
@@ -69,6 +69,7 @@ export class DockviewComponent {
   private maximizeOverlay: MaximizeOverlayView | null = null;
   private maximizeOverlayPanelId: string | undefined;
   private panelFinder: PanelFinder | null = null;
+  private paneNavigator: PaneNavigator;
   private debugOverlayEl: HTMLDivElement | null = null;
   private rootEl: HTMLDivElement;
   private layoutRowEl: HTMLDivElement;
@@ -134,6 +135,7 @@ export class DockviewComponent {
       options: () => this.options,
       getState: () => this.state,
       dispatch: (action, undoable) => this.dispatch(action, undoable),
+      dispatchFromUser: (action) => this.dispatchFromUser(action),
       createContent: (panelId, container) => this.getOrCreateContent(panelId, container),
       getPanelApi: (panelId) => this.getPanelApi(panelId),
       applyTheme: (el) => this.applyThemeTo(el),
@@ -148,7 +150,6 @@ export class DockviewComponent {
         const isFloating = this.state.placements.get(sourceId)?.type === 'floating';
         debugLog('DOCK_DROP', { sourceId, targetId, position, isFloating });
         if (targetId === '__root__') {
-          if (isFloating) this.dispatch({ type: 'DOCK_FLOATING', panelId: sourceId, targetGroupId: findFirstTabGroup(this.state.layout) || '', position: 'center' });
           this.dispatch({ type: 'DOCK_TO_EDGE', panelId: sourceId, edge: position as DockEdge });
         } else if (isFloating) {
           this.dispatch({ type: 'DOCK_FLOATING', panelId: sourceId, targetGroupId: targetId, position });
@@ -158,6 +159,7 @@ export class DockviewComponent {
       },
       onFloat: (sourceId, x, y) => {
         debugLog('DOCK_DROP_FLOAT', { sourceId, x, y });
+        if (this.state.panels.get(sourceId)?.floatable === false) return;
         this.dispatch({ type: 'FLOAT_PANEL', panelId: sourceId, x, y, width: 400, height: 300 });
       },
       onSelect: (sourceId) => {
@@ -176,9 +178,21 @@ export class DockviewComponent {
       onWillDrop: this.options.onWillDrop
         ? (event, sourceId, targetId, position) => { this.options.onWillDrop?.(event, sourceId, targetId, position); }
         : undefined,
+      getPanelConfig: (panelId) => this.state.panels.get(panelId),
+      canDrop: (sourceId, targetId) => canDrop(this.state, sourceId, targetId),
+      allowRootDock: options.allowRootDock,
       theme: this.resolveThemeMode(options.theme),
     });
 
+    // First, so that FocusManager leaves alone the keys it handles.
+    this.keyboardManager = new KeyboardManager({
+      containerElement: this.rootEl,
+      dispatch: (action) => this.dispatchFromUser(action),
+      getState: () => this.state,
+      onUndo: () => this.undo(),
+      onRedo: () => this.redo(),
+      onPanelFinder: () => this.panelFinder?.toggle(),
+    });
     this.focusManager = new FocusManager({
       containerElement: this.rootEl,
       onFocusChanged: (panelId) => { if (panelId) this.dispatch({ type: 'SET_ACTIVE_PANE', panelId }); },
@@ -189,30 +203,36 @@ export class DockviewComponent {
       },
       onNavigateTabGroup: (direction) => { this.dispatch({ type: 'NAVIGATE', direction }); },
     });
-    this.keyboardManager = new KeyboardManager({
-      containerElement: this.rootEl,
-      dispatch: (action) => this.dispatch(action),
-      getState: () => this.state,
-      onUndo: () => this.undo(),
-      onRedo: () => this.redo(),
-      onPanelFinder: () => this.panelFinder?.toggle(),
-    });
     this.panelFinder = new PanelFinder({
       containerElement: this.rootEl,
       getState: () => this.state,
-      onActivatePanel: (panelId) => {
-        const tabGroupId = findTabGroupForPanel(this.state.layout, panelId);
-        if (tabGroupId) this.dispatch({ type: 'SET_ACTIVE_PANEL', groupId: tabGroupId, panelId });
-        this.dispatch({ type: 'SET_ACTIVE_PANE', panelId });
-        this.popouts.focus(panelId);
-      },
+      onActivatePanel: (panelId) => this.goToPanel(panelId),
     });
+    this.paneNavigator = new PaneNavigator({
+      containerElement: this.rootEl,
+      getState: () => this.state,
+      onActivate: (panelId) => this.goToPanel(panelId),
+    });
+    this.keyboardManager.setPaneNavigatorHandler((direction) => this.paneNavigator.show(direction));
     this.render();
     // Saved popouts wait for the host to be ready, and for React StrictMode to discard its first mount.
     setTimeout(() => { this.popoutsStarted = true; this.popouts.reconcile(); }, 0);
   }
 
   private popoutsStarted = false;
+
+  private goToPanel(panelId: string): void {
+    const tabGroupId = findTabGroupForPanel(this.state.layout, panelId);
+    if (tabGroupId) this.dispatch({ type: 'SET_ACTIVE_PANEL', groupId: tabGroupId, panelId });
+    if (this.state.placements.get(panelId)?.type === 'floating') this.dispatch({ type: 'BRING_TO_FRONT', panelId });
+    this.dispatch({ type: 'SET_ACTIVE_PANE', panelId });
+    this.popouts.focus(panelId);
+  }
+
+  private dispatchFromUser(action: DockAction): void {
+    if (action.type === 'CLOSE_PANEL') this.closePanel(action.panelId);
+    else this.dispatch(action);
+  }
 
   private static readonly NON_UNDOABLE_ACTIONS = new Set([
     'SET_ACTIVE_PANEL', 'SET_ACTIVE_PANE', 'NAVIGATE', 'BRING_TO_FRONT',
@@ -316,6 +336,7 @@ export class DockviewComponent {
     Object.assign(this.options, options);
     if (options.theme !== undefined) this.applyThemeOption(options.theme);
     this.applyPopoutOption();
+    if ('allowRootDock' in options) this.dragManager.setAllowRootDock(options.allowRootDock);
     if ('resourceStrings' in options) {
       Object.assign(this.strings, resolveResourceStrings(options.resourceStrings));
       relabel(this.rootEl, this.strings);
@@ -427,6 +448,7 @@ export class DockviewComponent {
   dispose(): void {
     for (const m of [this.dragManager, this.focusManager, this.keyboardManager]) m.dispose();
     this.panelFinder?.dispose();
+    this.paneNavigator.dispose();
     this.popouts.dispose();
     const disposeMap = (map: Map<unknown, { dispose(): void }>) => { for (const [, v] of map) v.dispose(); map.clear(); };
     for (const [, api] of this.panelApis) api._dispose();
@@ -457,6 +479,7 @@ export class DockviewComponent {
     e.stopPropagation();
     const action = btn.getAttribute('data-action');
     const panelId = btn.getAttribute('data-panel-id') || '';
+    if (this.state.panels.get(panelId)?.disabled && action !== 'restore') return;
     switch (action) {
       case 'close': this.closePanel(panelId); break;
       case 'maximize': this.dispatch({ type: 'MAXIMIZE_PANEL', panelId }); break;
@@ -482,7 +505,9 @@ export class DockviewComponent {
     }
   };
 
+  /** Closes a panel for the user; `api.closePanel` is not held to these rules. */
   private closePanel(panelId: string): void {
+    if (this.state.panels.get(panelId)?.disabled) return;
     if (this.options.onWillClose) {
       const event = createPreventableEvent('willClose', panelId);
       this.options.onWillClose(event, panelId);
@@ -625,8 +650,7 @@ export class DockviewComponent {
           onUpdateFloating: (panelId, updates) => { this.dispatch({ type: 'UPDATE_FLOATING', panelId, ...updates }); },
           onBringToFront: (panelId) => { this.dispatch({ type: 'BRING_TO_FRONT', panelId }); },
           onDockBack: (panelId) => {
-            const targetId = findFirstTabGroup(this.state.layout);
-            if (targetId) this.dispatch({ type: 'DOCK_FLOATING', panelId, targetGroupId: targetId, position: 'center' });
+            this.dispatch({ type: 'DOCK_FLOATING', panelId, targetGroupId: '', position: 'center' });
           },
           onClosePanel: (panelId) => { this.closePanel(panelId); },
           onSetActivePane: (panelId) => { this.dispatch({ type: 'SET_ACTIVE_PANE', panelId }); },

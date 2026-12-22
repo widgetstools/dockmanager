@@ -93,6 +93,20 @@ export function canPopout(state: DockManagerState, panelId: string): boolean {
   return !!panel && panel.allowPopout !== false && !panel.disabled && !tree(state.layout).groupForPanel(panelId)?.locked;
 }
 
+/** Groups that take no panels from elsewhere, neither as a tab nor beside them. */
+function isClosedToDrops(state: DockManagerState, group: TabGroupNode): boolean {
+  return !!group.locked || group.panels.some(id => state.panels.get(id)?.allowDocking === false);
+}
+
+/** Whether a panel may be dropped on a group, or on the outer edge when `groupId` is null. */
+export function canDrop(state: DockManagerState, panelId: string, groupId: string | null): boolean {
+  const t = tree(state.layout), source = t.groupForPanel(panelId);
+  if (source?.locked) return false;
+  if (groupId === null) return true;
+  const target = t.findGroup(groupId);
+  return !!target && !target.headerCollapsed && (target.id === source?.id || !isClosedToDrops(state, target));
+}
+
 // ─── Reducer ────────────────────────────────────────────────────────
 export function dockReducer(state: DockManagerState, action: DockAction): DockManagerState {
   switch (action.type) {
@@ -124,9 +138,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (!tg) return state;
       const sg = t.groupForPanel(panelId);
       if (sg?.id === targetGroupId && (position === 'center' || sg.panels.length === 1)) return state;
-      if (tg.locked && sg?.id !== targetGroupId) return state;
-      if (sg?.locked && sg.id !== targetGroupId) return state;
-      if (tg.headerCollapsed) return state;
+      if (!canDrop(state, panelId, targetGroupId)) return state;
       const cfg = state.panels.get(panelId);
       if (cfg?.documentOnly && position === 'center' && !tg.panels.some(pid => state.panels.get(pid)?.documentOnly)) return state;
       const nt = t.movePanel(panelId, tg, position);
@@ -148,10 +160,12 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (state.panels.get(panelId)?.dockable === false) return state;
       const t = tree(state.layout);
       let tg = targetGroupId ? t.findGroup(targetGroupId) : null;
+      if (tg && isClosedToDrops(state, tg)) return state;
       if (!tg && pl.sourceGroupId) tg = t.findGroup(pl.sourceGroupId);
       if (!tg) tg = resolveGroup(t, state.layout);
       if (tg?.headerCollapsed) return state;
-      const nt = insertOrCreate(t, tg, panelId, position || 'center');
+      // Docking back with no group named must work, so it goes beside a group that is closed.
+      const nt = insertOrCreate(t, tg, panelId, tg && isClosedToDrops(state, tg) ? 'right' : position || 'center');
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'UPDATE_FLOATING': {
@@ -173,7 +187,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       const pl = getPlacement(state, panelId, 'unpinned');
       if (!pl) return state;
       const t = tree(state.layout), sg = pl.sourceGroupId ? t.findGroup(pl.sourceGroupId) : null;
-      const nt = sg ? t.insertPanel(sg, panelId, 'center') : new LayoutTree(insertAtEdge(state.layout, panelId, pl.edge || 'left'));
+      const nt = sg && !sg.locked ? t.insertPanel(sg, panelId, 'center') : new LayoutTree(insertAtEdge(state.layout, panelId, pl.edge || 'left'));
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'POPOUT_PANEL': {
@@ -199,7 +213,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (back) return { ...state, layout: back, placements: setDocked(state.placements, back, panelId), activePaneId: panelId };
       const tg = resolveGroup(t, state.layout, targetGroupId);
       // The window is closing, so it must land somewhere: beside a group that takes no tabs.
-      const closed = tg?.locked || tg?.headerCollapsed;
+      const closed = tg && (isClosedToDrops(state, tg) || tg.headerCollapsed);
       const nt = insertOrCreate(t, tg, panelId, closed && (position || 'center') === 'center' ? 'right' : position || 'center');
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
@@ -228,7 +242,8 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
     }
     case 'DOCK_TO_EDGE': {
       const { panelId, edge } = action;
-      if (!state.panels.has(panelId)) return state;
+      if (!state.panels.has(panelId) || !canDrop(state, panelId, null)) return state;
+      if (state.panels.get(panelId)?.dockable === false && !getPlacement(state, panelId, 'docked')) return state;
       const nl = insertAtEdge(safeRemove(state.layout, panelId), panelId, edge);
       return { ...state, layout: nl, placements: setDocked(state.placements, nl, panelId), activePaneId: panelId };
     }

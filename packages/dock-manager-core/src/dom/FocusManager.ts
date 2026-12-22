@@ -42,6 +42,7 @@ export class FocusManager {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
+    if (e.defaultPrevented) return; // KeyboardManager, or the panel itself, has handled it
     const isMac = navigator.platform.toUpperCase().indexOf('MAC') >= 0;
     const modKey = isMac ? e.metaKey : e.ctrlKey;
 

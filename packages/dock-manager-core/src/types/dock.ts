@@ -10,7 +10,9 @@ export interface PanelConfig {
   /** Prevents ALL user interactions (drag, close, resize, etc.) */
   disabled?: boolean;
   closable?: boolean;
+  /** Whether the user can float the panel; `api.floatPanel` still can (default: true) */
   floatable?: boolean;
+  /** Whether other panels can be docked into or beside this panel's group (default: true) */
   allowDocking?: boolean;
   allowMaximize?: boolean;
   allowPinning?: boolean;

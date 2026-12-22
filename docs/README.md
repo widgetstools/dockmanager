@@ -416,8 +416,8 @@ interface PanelConfig {
   title: string;                 // Tab header text
   icon?: string;                 // Icon key (app-defined)
   closable?: boolean;            // Show close button (default: true)
-  floatable?: boolean;           // Allow floating (default: true)
-  allowDocking?: boolean;        // Allow drop targets (default: true)
+  floatable?: boolean;           // Let the user float it (default: true)
+  allowDocking?: boolean;        // Let others dock into or beside its group (default: true)
   allowMaximize?: boolean;       // Show maximize button (default: true)
   allowPinning?: boolean;        // Show pin button (default: true)
   widgetType?: string;           // Widget registry key (e.g. 'chart')

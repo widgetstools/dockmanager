@@ -41,6 +41,8 @@ export interface PopoutControllerHost {
   strings: DockResourceStrings;
   getState: () => DockManagerState;
   dispatch: (action: DockAction, undoable?: boolean) => void;
+  /** For key presses: closing asks `onWillClose` first. */
+  dispatchFromUser: (action: DockAction) => void;
   createContent: (panelId: string, container: HTMLElement) => IDisposable;
   getPanelApi: (panelId: string) => PanelApi;
   applyTheme: (el: HTMLElement) => void;
@@ -198,7 +200,7 @@ export class PopoutController {
     }, host.strings);
     host.applyTheme(view.element);
     entry.keyboard = new KeyboardManager({
-      containerElement: view.element, dispatch: (a) => host.dispatch(a), getState: host.getState,
+      containerElement: view.element, dispatch: host.dispatchFromUser, getState: host.getState,
       onUndo: host.undo, onRedo: host.redo,
       onPanelFinder: () => { window.focus(); host.togglePanelFinder(); },
     });

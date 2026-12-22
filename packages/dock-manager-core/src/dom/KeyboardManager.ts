@@ -63,7 +63,7 @@ export class KeyboardManager {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (isTextInput(e.target)) return;
+    if (e.defaultPrevented || isTextInput(e.target)) return;
     const mod = isModKey(e);
     const state = this.options.getState();
 
@@ -111,7 +111,7 @@ export class KeyboardManager {
         this.options.dispatch({ type: 'RESTORE_PANEL', panelId: state.maximizedPanelId });
         return;
       }
-      if (state.placements.get(state.activePaneId)?.type === 'floating' && state.activePaneId) {
+      if (state.placements.get(state.activePaneId)?.type === 'floating' && !state.panels.get(state.activePaneId)?.disabled) {
         e.preventDefault();
         this.options.dispatch({ type: 'DOCK_FLOATING', panelId: state.activePaneId, targetGroupId: 'default', position: 'center' });
         return;
