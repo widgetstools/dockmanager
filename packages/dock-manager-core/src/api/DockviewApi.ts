@@ -199,6 +199,11 @@ export class DockviewApi {
     this.dispatch({ type: 'SET_HEADER_POSITION', groupId, position });
   }
 
+  /** Hides or shows a group's header. With several tabs, a small dropdown switches between them meanwhile. */
+  setHeaderCollapsed(groupId: string, collapsed: boolean): void {
+    this.dispatch({ type: 'SET_HEADER_COLLAPSED', groupId, collapsed });
+  }
+
   setTabGroupLocked(groupId: string, locked: boolean): void {
     this.dispatch({ type: 'SET_TAB_GROUP_LOCKED', groupId, locked });
   }

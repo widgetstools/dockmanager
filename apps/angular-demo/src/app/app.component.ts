@@ -20,6 +20,7 @@ import {
   exportToFile,
   importFromFile,
 } from '@widgetstools/dock-manager-core';
+import { findTabGroupById } from '@widgetstools/dock-manager-core';
 import { defaultState } from './config/default-layout';
 import { ClockWidgetComponent } from './widgets/clock-widget.component';
 import { EditorWidgetComponent } from './widgets/editor-widget.component';
@@ -41,7 +42,7 @@ import {
   faAnchor, faBan, faBug, faTableColumns,
   faKeyboard, faSun, faMoon, faXmark, faPlay, faFile,
   faFolderTree, faTerminal, faTriangleExclamation, faScroll,
-  faList, faMagnifyingGlass, faCircleInfo, faArrowUpRightFromSquare, faWindowRestore,
+  faList, faMagnifyingGlass, faCircleInfo, faArrowUpRightFromSquare, faWindowRestore, faWindowMaximize,
 } from '@fortawesome/free-solid-svg-icons';
 
 /** Render a Font Awesome icon to an HTML string for DOM manipulation */
@@ -130,6 +131,7 @@ const UNSAVED_PANELS = new Set(['doc1', 'doc2']);
             <button class="tb" title="Dock all floating" (click)="api?.dockAllFloating(); showToast('Docked all')"><fa-icon [icon]="icons.anchor" size="sm" /></button>
             <button class="tb" title="Open active panel in new window" (click)="popoutActive()"><fa-icon [icon]="icons.popout" size="sm" /></button>
             <button class="tb" title="Dock all popouts" (click)="dockPopouts()"><fa-icon [icon]="icons.dockPopouts" size="sm" /></button>
+            <button class="tb" title="Hide/show active header" (click)="toggleHeader()"><fa-icon [icon]="icons.header" size="sm" /></button>
             <button class="tb" title="Toggle disabled" (click)="toggleDisabled()"><fa-icon [icon]="icons.ban" size="sm" /></button>
             <button class="tb-labelled" [class.tb-active]="debugMode" title="Debug" (click)="toggleDebug()">
               <fa-icon [icon]="icons.bug" size="xs" /><span>Debug</span>
@@ -261,7 +263,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     plus: faPlus, chevronLeft: faChevronLeft, chevronRight: faChevronRight,
     anchor: faAnchor, ban: faBan, bug: faBug, tableColumns: faTableColumns,
     keyboard: faKeyboard, sun: faSun, moon: faMoon, xmark: faXmark,
-    circleInfo: faCircleInfo, popout: faArrowUpRightFromSquare, dockPopouts: faWindowRestore,
+    circleInfo: faCircleInfo, popout: faArrowUpRightFromSquare, dockPopouts: faWindowRestore, header: faWindowMaximize,
   };
 
   initialState: DockManagerState = structuredClone(defaultState);
@@ -440,6 +442,13 @@ export class AppComponent implements OnDestroy, AfterViewInit {
 
   onPopoutFailed(event: PopoutFailedEvent): void {
     this.showToast(event.reason === 'blocked' ? 'Popup blocked: allow popups for this site' : `Could not open window (${event.reason})`);
+  }
+
+  toggleHeader(): void {
+    const { activePaneId, layout, placements } = this.currentState;
+    const at = placements.get(activePaneId);
+    if (at?.type !== 'docked') { this.showToast('Active panel not in a docked group'); return; }
+    this.api?.setHeaderCollapsed(at.groupId, !findTabGroupById(layout, at.groupId)?.headerCollapsed);
   }
 
   toggleDisabled(): void {

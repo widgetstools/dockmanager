@@ -11,7 +11,7 @@ import {
   deserialize,
 } from '@widgetstools/react-dock-manager';
 import type { DockManagerState, PanelConfig, PreventableDockEvent, DockviewApi, PopoutFailedEvent } from '@widgetstools/dock-manager-core';
-import { themes, applyTheme, type DockTheme } from '@widgetstools/dock-manager-core';
+import { themes, applyTheme, findTabGroupById, type DockTheme } from '@widgetstools/dock-manager-core';
 import { defaultState } from './config/defaultLayout';
 import {
   Sun, Moon, Save, FolderOpen, RotateCcw,
@@ -22,7 +22,7 @@ import {
   Info, Keyboard, Ban, Dock,
   Undo2, Redo2, Bookmark, BookmarkCheck,
   Anchor, Bug, Link, Unlink, Lock,
-  ExternalLink, PanelsTopLeft,
+  ExternalLink, PanelsTopLeft, PanelTopDashed,
 } from 'lucide-react';
 
 // Widget components
@@ -221,6 +221,13 @@ function App() {
   }, [api, showToast]);
   const handleReset = useCallback(() => { clearLocalStorage(); api?.loadState(defaultState); showToast('Layout reset'); }, [api, showToast]);
 
+  const handleToggleHeader = useCallback(() => {
+    const { activePaneId, layout, placements } = latestStateRef.current;
+    const at = placements.get(activePaneId);
+    if (at?.type !== 'docked') { showToast('Active panel not in a docked group'); return; }
+    api?.setHeaderCollapsed(at.groupId, !findTabGroupById(layout, at.groupId)?.headerCollapsed);
+  }, [api, showToast]);
+
   // Find the tab group currently containing the active panel and toggle its locked flag.
   const handleToggleLock = useCallback(() => {
     if (!api) return;
@@ -270,6 +277,7 @@ function App() {
             <Btn icon={<FolderOpen className="w-3.5 h-3.5" />} title="Load layout" onClick={handleLoad} />
             <Btn icon={<RotateCcw className="w-3.5 h-3.5" />} title="Reset layout" onClick={handleReset} />
             <Btn icon={<Lock className="w-3.5 h-3.5" />} title="Lock/unlock active group" onClick={handleToggleLock} />
+            <Btn icon={<PanelTopDashed className="w-3.5 h-3.5" />} title="Hide/show active header" onClick={handleToggleHeader} />
             <Sep />
             <Btn icon={<Download className="w-3.5 h-3.5" />} title="Export to file" onClick={handleExport} />
             <Btn icon={<Upload className="w-3.5 h-3.5" />} title="Import from file" onClick={handleImport} />

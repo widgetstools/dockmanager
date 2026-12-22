@@ -7,6 +7,7 @@ import {
   saveToLocalStorage,
   loadFromLocalStorage,
   clearLocalStorage,
+  findTabGroupById,
   type DockTheme,
   type DockResourceStrings,
   type DockManagerState,
@@ -17,7 +18,7 @@ import { widgetRegistry } from './widgets';
 import { ThemeProvider, buildTradingTheme } from './context/ThemeContext';
 import {
   Undo2, Redo2, Save, FolderOpen, RotateCcw,
-  Keyboard, X, ExternalLink, PanelsTopLeft,
+  Keyboard, X, ExternalLink, PanelsTopLeft, PanelTopDashed,
 } from 'lucide-react';
 
 // Register AG Grid Enterprise modules globally
@@ -189,6 +190,12 @@ export default function App() {
           }} />
           <TbBtn icon={<PanelsTopLeft size={12} />} title="Dock all popouts" onClick={() => {
             for (const { panelId } of api?.getPopoutPanels() ?? []) api?.dockPopoutPanel(panelId);
+          }} />
+          <TbBtn icon={<PanelTopDashed size={12} />} title="Hide/show active header" onClick={() => {
+            if (!api) return;
+            const { activePaneId, layout, placements } = api.state;
+            const at = placements.get(activePaneId);
+            if (at?.type === 'docked') api.setHeaderCollapsed(at.groupId, !findTabGroupById(layout, at.groupId)?.headerCollapsed);
           }} />
           {popoutBlocked && (
             <span role="status" style={{ fontSize: 10, color: tradingTheme.colors.warning, whiteSpace: 'nowrap' }}>Popup blocked: allow popups for this site</span>

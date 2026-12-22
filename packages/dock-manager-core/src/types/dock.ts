@@ -46,6 +46,7 @@ export interface TabGroupNode {
   panels: string[];
   activePanel: string;
   headerPosition?: HeaderPosition;
+  /** The header is hidden. With several tabs, a small dropdown switches between them. */
   headerCollapsed?: boolean;
   /** Panels cannot be dragged out or dropped in; close buttons hidden */
   locked?: boolean;
