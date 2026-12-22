@@ -10,7 +10,7 @@ import {
   serialize,
   deserialize,
 } from '@widgetstools/react-dock-manager';
-import type { DockManagerState, PanelConfig, PreventableDockEvent, DockviewApi } from '@widgetstools/dock-manager-core';
+import type { DockManagerState, PanelConfig, PreventableDockEvent, DockviewApi, PopoutFailedEvent } from '@widgetstools/dock-manager-core';
 import { themes, applyTheme, type DockTheme } from '@widgetstools/dock-manager-core';
 import { defaultState } from './config/defaultLayout';
 import {
@@ -22,6 +22,7 @@ import {
   Info, Keyboard, Ban, Dock,
   Undo2, Redo2, Bookmark, BookmarkCheck,
   Anchor, Bug, Link, Unlink, Lock,
+  ExternalLink, PanelsTopLeft,
 } from 'lucide-react';
 
 // Widget components
@@ -195,6 +196,23 @@ function App() {
     showToast('Opened dialog');
   }, [api, showToast]);
 
+  // Browsers only open windows from a click, so popoutPanel is called straight from the handler.
+  const handlePopout = useCallback(async () => {
+    const panelId = api?.state.activePaneId;
+    if (!api || !panelId) { showToast('No active panel'); return; }
+    if (await api.popoutPanel(panelId)) showToast('Opened in a new window');
+  }, [api, showToast]);
+
+  const handleDockPopouts = useCallback(() => {
+    const popouts = api?.getPopoutPanels() ?? [];
+    for (const { panelId } of popouts) api?.dockPopoutPanel(panelId);
+    showToast(popouts.length ? 'Docked all popouts' : 'No popouts open');
+  }, [api, showToast]);
+
+  const handlePopoutFailed = useCallback((event: PopoutFailedEvent) => {
+    showToast(event.reason === 'blocked' ? 'Popup blocked: allow popups for this site' : `Could not open window (${event.reason})`);
+  }, [showToast]);
+
   const handleSave = useCallback(() => { saveToLocalStorage(latestStateRef.current); showToast('Layout saved'); }, [showToast]);
   const handleLoad = useCallback(() => {
     const saved = loadFromLocalStorage();
@@ -297,6 +315,8 @@ function App() {
           <div className="flex items-center gap-0.5">
             <Sep />
             <Btn icon={<Anchor className="w-3.5 h-3.5" />} title="Dock all floating" onClick={() => { api?.dockAllFloating(); showToast('Docked all'); }} />
+            <Btn icon={<ExternalLink className="w-3.5 h-3.5" />} title="Open active panel in new window" onClick={handlePopout} />
+            <Btn icon={<PanelsTopLeft className="w-3.5 h-3.5" />} title="Dock all popouts" onClick={handleDockPopouts} />
             <Btn icon={<Ban className="w-3.5 h-3.5" />} title="Toggle disabled" onClick={() => {
               const p = latestStateRef.current.panels.get('contentPane2');
               if (p) { api?.updatePanel('contentPane2', { disabled: !p.disabled }); showToast(p.disabled ? 'Enabled' : 'Disabled'); }
@@ -352,6 +372,7 @@ function App() {
             </div>
           )}
           onWillClose={onWillClose}
+          onPopoutFailed={handlePopoutFailed}
           theme={selectedTheme}
           allowRootDock={allowRootDock}
         />
