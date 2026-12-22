@@ -126,12 +126,14 @@ export class PaneNavigator {
       this.boundKeyUp = this.onKeyUp.bind(this);
       document.addEventListener('keydown', this.boundKeyDown, true);
       document.addEventListener('keyup', this.boundKeyUp, true);
+      window.addEventListener('blur', this.onBlur);
     }
     this.moveSelection(direction);
     this.updateHighlight();
   }
 
-  hide(): void {
+  /** Closes the overlay, going to the selected panel unless cancelled. */
+  hide(activate = true): void {
     if (!this.isVisible) return;
     this.isVisible = false;
     const selectedItem = this.items[this.selectedIndex];
@@ -139,17 +141,21 @@ export class PaneNavigator {
     this.overlayEl = null;
     if (this.boundKeyDown) { document.removeEventListener('keydown', this.boundKeyDown, true); this.boundKeyDown = null; }
     if (this.boundKeyUp) { document.removeEventListener('keyup', this.boundKeyUp, true); this.boundKeyUp = null; }
-    if (selectedItem) this.options.onActivate(selectedItem.panelId);
+    window.removeEventListener('blur', this.onBlur);
+    if (activate && selectedItem) this.options.onActivate(selectedItem.panelId);
   }
 
-  dispose(): void { this.hide(); }
+  dispose(): void { this.hide(false); }
+
+  /** The key's release goes to another window, so it would stay open. */
+  private onBlur = (): void => this.hide(false);
 
   private buildItems(): void {
     const state = this.options.getState();
     const allPanelIds = collectAllPanelsOrdered(state.layout);
     const floatingIds: string[] = [];
     for (const [panelId, placement] of state.placements) {
-      if (placement.type === 'floating') floatingIds.push(panelId);
+      if (placement.type === 'floating' || placement.type === 'popout') floatingIds.push(panelId);
     }
     this.items = [];
     for (const pid of [...allPanelIds, ...floatingIds]) {
@@ -171,11 +177,11 @@ export class PaneNavigator {
       this.moveSelection(e.shiftKey ? 'previous' : 'next');
       this.updateHighlight();
     }
-    if (e.key === 'Escape') { e.preventDefault(); this.hide(); }
+    if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); this.hide(false); }
   }
 
   private onKeyUp(e: KeyboardEvent): void {
-    if (e.key === 'Control') this.hide();
+    if (e.key === 'Control' || e.key === 'Alt') this.hide(); // held for Ctrl+Tab or Alt+F7
   }
 
   private createOverlay(): void {
@@ -193,7 +199,9 @@ export class PaneNavigator {
       for (const item of items) {
         const itemEl = el('div', 'padding:6px 8px;border-radius:4px;display:flex;align-items:center;gap:6px;cursor:pointer;', 'dock-pane-navigator-item');
         itemEl.setAttribute('data-panel-id', item.panelId);
-        if (item.icon) { const ic = el('span'); ic.textContent = item.icon; itemEl.appendChild(ic); }
+        itemEl.addEventListener('mousedown', (e) => { e.preventDefault(); this.selectedIndex = this.items.indexOf(item); this.hide(); });
+        // An icon can also be a key or URL for the app's own tabs; only a symbol reads as one here.
+        if (item.icon && !/[\w/]/.test(item.icon)) { const ic = el('span'); ic.textContent = item.icon; itemEl.appendChild(ic); }
         const titleEl = el('span', 'overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
         titleEl.textContent = item.title;
         itemEl.appendChild(titleEl);

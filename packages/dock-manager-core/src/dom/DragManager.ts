@@ -27,6 +27,8 @@ export interface DockDragManagerOptions {
   onReorderTab?: (tabGroupId: string, panelId: string, newIndex: number) => void;
   getPanelConfig?: (panelId: string) => PanelConfig | undefined;
   allowRootDock?: boolean;
+  /** Which groups take the dragged panel; null asks about the outer edges. */
+  canDrop?: (sourceId: string, targetId: string | null) => boolean;
   theme: 'light' | 'dark';
 }
 
@@ -64,6 +66,7 @@ export class DragManager {
     this.beginTracking(sourceId, sourceTitle, event.clientX, event.clientY);
   }
   setTheme(theme: 'light' | 'dark'): void { this.options.theme = theme; this.theme = theme; }
+  setAllowRootDock(allow: boolean | undefined): void { this.options.allowRootDock = allow; }
   setOnSelect(onSelect: DockDragManagerOptions['onSelect']): void { this.options.onSelect = onSelect; }
   setOnWillDrop(onWillDrop: DockDragManagerOptions['onWillDrop']): void { this.options.onWillDrop = onWillDrop; }
   dispose(): void {
@@ -198,7 +201,7 @@ export class DragManager {
     if (dt) { this.sourcePaneElement = dt; dt.style.opacity = '0.5'; }
     if (!this.skipGhost) this.createGhost(e.clientX, e.clientY);
     this.createAllPaneIndicators();
-    if (this.options.allowRootDock !== false) this.createEdgeIndicators();
+    if (this.options.allowRootDock !== false && this.options.canDrop?.(this.sourceId, null) !== false) this.createEdgeIndicators();
   }
   private cancelDrag(): void { this.removeListeners(); this.cleanup(); }
   private removeListeners(): void {
@@ -255,6 +258,7 @@ export class DragManager {
     for (const target of this.container.querySelectorAll<HTMLElement>('[data-dock-target]')) {
       const tid = target.getAttribute('data-dock-target');
       if (!tid || tid === this.sourceId || target.hasAttribute('data-header-collapsed')) continue;
+      if (this.options.canDrop?.(this.sourceId, tid) === false) continue;
       const rect = target.getBoundingClientRect();
       if (rect.width < 80 || rect.height < 80) continue;
       const cont = document.createElement('div');

@@ -120,7 +120,7 @@ export class FloatingWindowView {
     });
     if (panel.dockable !== false) {
       this.titleBarEl.addEventListener('dblclick', (e) => {
-        if ((e.target as HTMLElement).closest('button')) return;
+        if (this.panel.disabled || (e.target as HTMLElement).closest('button')) return;
         e.preventDefault();
         callbacks.onDockBack(panelId);
       });
@@ -190,6 +190,7 @@ export class FloatingWindowView {
   }
 
   private startDrag(e: MouseEvent): void {
+    if (this.panel.disabled) return;
     this.isDragging = true;
     this.callbacks.onBringToFront(this.floating.panelId);
     this.dragStart = { x: e.clientX, y: e.clientY, panelX: this.floating.x, panelY: this.floating.y };
@@ -290,6 +291,7 @@ export class FloatingWindowView {
   }
 
   private startResize(dir: ResizeDirection, e: MouseEvent): void {
+    if (this.panel.disabled) return;
     this.resizeDir = dir;
     this.callbacks.onBringToFront(this.floating.panelId);
     this.resizeStart = { x: e.clientX, y: e.clientY, w: this.floating.width, h: this.floating.height, panelX: this.floating.x, panelY: this.floating.y };

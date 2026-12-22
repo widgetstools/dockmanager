@@ -387,7 +387,7 @@ export class TabGroupView {
     const mk = (a: string, t: keyof DockResourceStrings, ic: string) => this.createActionButton(a, pid, t, ic);
     if (ap?.allowPinning !== false) this.actionButtonsEl.appendChild(mk('unpin', 'unpin', iconUnpin()));
     if (ap?.allowMaximize !== false) this.actionButtonsEl.appendChild(isMax ? mk('restore', 'restore', iconRestore()) : mk('maximize', 'maximize', iconMaximize()));
-    if (!isMax) this.actionButtonsEl.appendChild(mk('float', 'float', iconFloat()));
+    if (!isMax && ap?.floatable !== false) this.actionButtonsEl.appendChild(mk('float', 'float', iconFloat()));
     if (!isMax && this.callbacks.canPopout?.(pid)) this.actionButtonsEl.appendChild(mk('popout', 'popout', iconPopout()));
   }
 

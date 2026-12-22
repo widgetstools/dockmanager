@@ -12,10 +12,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ### Changed
 - The popout button is shown by default; set `allowPopout: false` to hide it
+- Ctrl+Tab (and Ctrl+Shift+Tab) opens the pane navigator, as documented, instead of switching panel at once. It opens on the next panel, and goes there when Ctrl is released
 
 ### Fixed
 - `POPOUT_PANEL` hid the panel without opening a window
 - **`resourceStrings` had no effect**: custom labels now reach every button and menu, including popout windows, and changing or clearing them applies at once. "Close to the Right" and the hide/show header labels can be translated too (`closeToRight`, `hideHeader`, `showHeader`), and the Angular component has a `resourceStrings` input
+
+- **Ctrl+W closed two panels** when a tab or panel header had the focus, and closed them without calling `onWillClose`. It now closes one, and asks first
+- Ctrl+Shift+Arrow docked the panel next to the active one instead of the active one
+- **Docking rules that had no effect**: `allowRootDock: false` now removes the edge drop targets, `PanelConfig.allowDocking: false` keeps other panels out of the panel's group, and `disabled` and `floatable: false` panels can no longer be dragged out to float
+- A locked group could be left by docking to an edge or splitting, and entered by dropping a floating panel. Groups that take no panels no longer show drop targets
+- The pane navigator (Ctrl+Tab, Alt+F7) never opened
+- Dropping a floating panel on an edge took two undo steps
 
 ## [1.1.0] - 2026-10-04
 

@@ -266,11 +266,11 @@ All drag interactions use **event delegation** -- mark elements with `data-tab-i
 | `title` | `string` | Tab header display text |
 | `icon` | `string?` | Icon key or URL beside the title |
 | `closable` | `boolean` | Whether the user can close this panel (default: `true`) |
-| `floatable` | `boolean` | Whether the panel can be floated (default: `true`) |
+| `floatable` | `boolean` | Whether the user can float the panel (default: `true`); `api.floatPanel()` still can |
 | `disabled` | `boolean` | Prevents ALL user interactions (drag, close, resize) |
 | `hidden` | `boolean` | Invisible but retains position in layout tree |
 | `documentOnly` | `boolean` | Restricts panel to document host groups only |
-| `allowDocking` | `boolean` | Whether other panels can dock to this one (default: `true`) |
+| `allowDocking` | `boolean` | Whether other panels can be docked into or beside this panel's group (default: `true`) |
 | `allowMaximize` | `boolean` | Whether maximize button is shown (default: `true`) |
 | `allowPinning` | `boolean` | Whether pin/unpin button is shown (default: `true`) |
 | `allowPopout` | `boolean` | Whether the panel can move to its own window (default: `true`) |
@@ -294,13 +294,13 @@ All shortcuts are platform-aware (Ctrl on Windows/Linux, Cmd on macOS). Shortcut
 | `Ctrl+Shift+Z` | Redo |
 | `Ctrl+P` | Open panel finder |
 | `Ctrl+W` | Close active panel |
-| `Ctrl+Tab` | Open pane navigator (next) |
+| `Ctrl+Tab` | Open pane navigator (next); release Ctrl to go to the panel, Escape to cancel |
 | `Ctrl+Shift+Tab` | Pane navigator (previous) |
 | `Ctrl+F6` | Next tab in current group |
 | `Ctrl+Shift+F6` | Previous tab in current group |
 | `Alt+F6` | Next pane (across groups) |
 | `Alt+Shift+F6` | Previous pane (across groups) |
-| `Alt+F7` | Open pane navigator |
+| `Alt+F7` | Open pane navigator (release Alt to go to the panel, Escape to cancel) |
 | `Ctrl+Shift+Arrow` | Dock active panel to edge |
 | `F11` | Toggle maximize |
 | `Escape` | Restore maximized panel / dock floating panel |
@@ -315,7 +315,7 @@ Lock a tab group to freeze its contents. While a group is locked:
 
 - The per-tab close (×) button is hidden (both default renderer and any custom `createTab`)
 - Close / Float / Unpin / Maximize context menu items are disabled
-- Panels cannot be dragged **out** of the group
+- Panels cannot be dragged **out** of the group, or docked to an edge from it
 - Panels from other groups cannot be dropped **into** it
 - The group root carries a `data-locked-group="true"` attribute for CSS hooks
 

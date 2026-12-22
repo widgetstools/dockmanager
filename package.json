@@ -15,7 +15,7 @@
     "build:all": "npm run build:core && npm run build && npm run build:angular && npm run build --workspace=demo && npm run build:angular-demo && npm run build --workspace=trading-app",
     "dev": "npm run dev --workspace=demo",
     "dev:angular": "npm run dev --workspace=angular-demo",
-    "test": "npm run test --workspace=@widgetstools/react-dock-manager",
+    "test": "npm run test --workspace=@widgetstools/dock-manager-core && npm run test --workspace=@widgetstools/react-dock-manager",
     "test:coverage": "npm run test:coverage --workspace=@widgetstools/react-dock-manager",
     "clean": "npm run clean --workspaces --if-present",
     "release": "node scripts/release.mjs"
