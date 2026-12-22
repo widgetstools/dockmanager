@@ -59,6 +59,7 @@ export class TabGroupView {
   private actionButtonsEl: HTMLDivElement;
   private overflowBtn: HTMLButtonElement | null = null;
   private overflowMenuEl: HTMLDivElement | null = null;
+  private overflowMenuAnchor: HTMLButtonElement | null = null;
   private overflowMenuOutsideHandler: ((e: MouseEvent) => void) | null = null;
   private overflowMenuKeyHandler: ((e: KeyboardEvent) => void) | null = null;
   private prefixSlotEl: HTMLDivElement | null = null;
@@ -76,6 +77,8 @@ export class TabGroupView {
   private headerCollapsed = false;
   private headerCollapsePill: HTMLButtonElement | null = null;
   private headerHoverZone: HTMLDivElement | null = null;
+  /** Stands in for the tabs while the header is hidden. */
+  private tabSwitcherBtn: HTMLButtonElement | null = null;
   private contextMenuEl: HTMLDivElement | null = null;
   private contextMenuCleanup: (() => void) | null = null;
   private previousActiveId: string | null = null;
@@ -111,7 +114,7 @@ export class TabGroupView {
     this.actionButtonsEl = el('div', undefined, 'display:flex;align-items:center;gap:0;flex-shrink:0;margin-left:8px;');
     this.buildHeader();
     this.updateHeaderCollapse();
-    if (node.headerCollapsed && node.panels.length === 1) { this.headerCollapsed = true; this.applyHeaderCollapsed(); }
+    if (node.headerCollapsed) { this.headerCollapsed = true; this.applyHeaderCollapsed(); }
     this.buildContent();
     this.tabOverflowObserver = new TabOverflowObserver((state) => { this.overflowState = state; this.updateOverflowButton(); });
     if (this.tabContainerEl) this.tabOverflowObserver.observe(this.tabContainerEl);
@@ -138,17 +141,13 @@ export class TabGroupView {
       const prev = prevPanels?.get(id), curr = panels.get(id);
       return !!prev && !!curr && (prev.title !== curr.title || prev.icon !== curr.icon || prev.badge !== curr.badge);
     });
-    const isSingleTab = node.panels.length === 1;
-    const nodeCollapsed = !!node.headerCollapsed && isSingleTab;
-    const wasCollapsed = this.headerCollapsed;
-    if (nodeCollapsed !== wasCollapsed) { this.headerCollapsed = nodeCollapsed; this.applyHeaderCollapsed(); }
-    if (!isSingleTab && (wasCollapsed || node.headerCollapsed)) this.callbacks.onSetHeaderCollapsed(node.id, false);
+    if (!!node.headerCollapsed !== this.headerCollapsed) { this.headerCollapsed = !!node.headerCollapsed; this.applyHeaderCollapsed(); }
 
     if (panelsChanged) {
       const needsBottom = node.headerPosition === 'bottom' && node.panels.length > 1;
       if (needsBottom && !this.bottomTabStripEl) { this.bottomTabStripEl = this.createBottomTabStrip(); this.element.appendChild(this.bottomTabStripEl); }
       if (!needsBottom && this.bottomTabStripEl) { this.bottomTabStripEl.remove(); this.bottomTabStripEl = null; }
-      this.clearHeader(); this.buildHeader(); this.updateHeaderCollapse();
+      this.clearHeader(); this.buildHeader(); this.updateHeaderCollapse(); this.applyHeaderCollapsed();
       if (this.tabContainerEl) this.tabOverflowObserver.observe(this.tabContainerEl);
     } else if (activePanelChanged || prevActivePaneId !== activePaneId || prevMaximizedPanelId !== maximizedPanelId) {
       this.updateTabStyles(); this.buildActionButtons(); this.updateTitleElement();
@@ -157,6 +156,7 @@ export class TabGroupView {
       if (this.callbacks.createTab) this.updateCustomTabs(prevPanels); else this.updateTabLabels();
       this.updateTitleElement();
     }
+    this.updateTabSwitcher();
     if (activePanelChanged || panelsChanged) this.buildContent();
   }
 
@@ -185,6 +185,7 @@ export class TabGroupView {
     this.hideOverflowMenu();
     this.headerCollapsePill?.remove(); this.headerCollapsePill = null;
     this.headerHoverZone?.remove(); this.headerHoverZone = null;
+    this.tabSwitcherBtn?.remove(); this.tabSwitcherBtn = null;
     this.element.parentNode?.removeChild(this.element);
   }
 
@@ -202,27 +203,22 @@ export class TabGroupView {
     else this.element.removeAttribute('data-has-tabs');
   }
 
+  /** The controls that hide the header and bring it back. */
   private updateHeaderCollapse(): void {
-    const single = this.node.panels.length === 1;
-    if (single && !this.headerCollapsePill) {
-      const pill = this.headerCollapsePill = el('button', 'dock-header-collapse-pill');
-      setLabel(pill, 'hideHeader', this.strings);
-      pill.innerHTML = chevronUp;
-      pill.addEventListener('click', (e) => { e.stopPropagation(); this.toggleHeaderCollapsed(); });
-      this.headerEl.appendChild(pill);
-      const zone = this.headerHoverZone = el('div', 'dock-header-hover-zone');
-      zone.setAttribute('role', 'button'); setLabel(zone, 'showHeader', this.strings);
-      zone.innerHTML = chevronDown;
-      zone.addEventListener('click', () => this.toggleHeaderCollapsed());
-      this.element.appendChild(zone);
-    } else if (!single) {
-      this.headerCollapsePill?.remove(); this.headerCollapsePill = null;
-      this.headerHoverZone?.remove(); this.headerHoverZone = null;
-      if (this.headerCollapsed) {
-        this.headerCollapsed = false; this.applyHeaderCollapsed();
-        this.callbacks.onSetHeaderCollapsed(this.node.id, false);
-      }
-    }
+    this.headerCollapsePill?.remove();
+    const several = this.node.panels.length > 1;
+    // Centred over a lone title, but beside the buttons when there are tabs it would cover.
+    const pill = this.headerCollapsePill = el('button', `dock-header-collapse-pill${several ? ' dock-header-collapse-inline' : ''}`);
+    setLabel(pill, 'hideHeader', this.strings);
+    pill.innerHTML = chevronUp;
+    pill.addEventListener('click', (e) => { e.stopPropagation(); this.toggleHeaderCollapsed(); });
+    this.headerEl.insertBefore(pill, several ? this.actionButtonsEl : null);
+    if (this.headerHoverZone) return;
+    const zone = this.headerHoverZone = el('div', 'dock-header-hover-zone');
+    zone.setAttribute('role', 'button'); setLabel(zone, 'showHeader', this.strings);
+    zone.innerHTML = chevronDown;
+    zone.addEventListener('click', () => this.toggleHeaderCollapsed());
+    this.element.appendChild(zone);
   }
 
   private toggleHeaderCollapsed(): void {
@@ -232,9 +228,29 @@ export class TabGroupView {
   }
 
   private applyHeaderCollapsed(): void {
-    this.headerEl.style.display = this.headerCollapsed ? 'none' : '';
+    for (const e of [this.headerEl, this.bottomTabStripEl]) if (e) e.style.display = this.headerCollapsed ? 'none' : 'flex';
     if (this.headerCollapsed) this.element.setAttribute('data-header-collapsed', '');
     else this.element.removeAttribute('data-header-collapsed');
+    this.updateTabSwitcher();
+  }
+
+  private updateTabSwitcher(): void {
+    if (!this.headerCollapsed || this.node.panels.length < 2) {
+      if (this.overflowMenuAnchor === this.tabSwitcherBtn) this.hideOverflowMenu();
+      this.tabSwitcherBtn?.remove(); this.tabSwitcherBtn = null;
+      return;
+    }
+    if (!this.tabSwitcherBtn) {
+      const btn = this.tabSwitcherBtn = el('button', 'dock-tab-switcher');
+      btn.type = 'button';
+      setLabel(btn, 'tabOverflowMenu', this.strings);
+      setAttrs(btn, { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+      btn.innerHTML = `<span class="dock-tab-switcher-title" aria-hidden="true"></span>${chevronDown}`;
+      btn.addEventListener('click', (e) => { e.stopPropagation(); this.toggleOverflowMenu(btn); });
+      this.element.appendChild(btn);
+    }
+    const title = this.tabSwitcherBtn.firstElementChild!, text = this.panels.get(this.node.activePanel)?.title || 'Panel';
+    if (title.textContent !== text) title.textContent = text;
   }
 
   private clearHeader(): void {
@@ -313,7 +329,7 @@ export class TabGroupView {
     setAttrs(btn, { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
     btn.innerHTML = chevronDown;
     btn.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); });
-    btn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); this.toggleOverflowMenu(); });
+    btn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); this.toggleOverflowMenu(btn); });
     wrap.appendChild(btn);
     (parentEl || this.headerEl).appendChild(wrap);
   }
@@ -366,12 +382,19 @@ export class TabGroupView {
     sep();
     add(rs.maximize, () => this.callbacks.onMaximizePanel(panelId), locked);
     if (this.callbacks.onSaveLayout) { sep(); add(rs.saveLayout, () => this.callbacks.onSaveLayout!()); }
-    if (this.element.closest('.dark')) menu.classList.add('dark');
+    this.applyThemeToMenu(menu);
     document.body.appendChild(menu);
     this.contextMenuEl = menu;
     const handler = (e: MouseEvent) => { if (!menu.contains(e.target as Node)) this.hideTabContextMenu(); };
     document.addEventListener('mousedown', handler, true);
     this.contextMenuCleanup = () => document.removeEventListener('mousedown', handler, true);
+  }
+
+  /** Menus open in the document body, outside the element that carries the theme's colours. */
+  private applyThemeToMenu(menu: HTMLElement): void {
+    if (this.element.closest('.dark')) menu.classList.add('dark');
+    const root = this.element.closest<HTMLElement>('.dock-manager-root');
+    for (const name of Array.from(root?.style ?? [])) if (name.startsWith('--dock-')) menu.style.setProperty(name, root!.style.getPropertyValue(name));
   }
 
   private hideTabContextMenu(): void {
@@ -475,13 +498,12 @@ export class TabGroupView {
 
   private updateOverflowButton(): void {
     if (this.overflowBtn) this.overflowBtn.style.display = this.overflowState.hasOverflow ? 'flex' : 'none';
-    if (!this.overflowState.hasOverflow) this.hideOverflowMenu();
+    if (!this.overflowState.hasOverflow && this.overflowMenuAnchor === this.overflowBtn) this.hideOverflowMenu();
   }
 
-  private toggleOverflowMenu(): void { this.overflowMenuEl ? this.hideOverflowMenu() : this.showOverflowMenu(); }
+  private toggleOverflowMenu(anchor: HTMLButtonElement): void { this.overflowMenuEl ? this.hideOverflowMenu() : this.showOverflowMenu(anchor); }
 
-  private showOverflowMenu(): void {
-    if (!this.overflowBtn || !this.tabContainerEl) return;
+  private showOverflowMenu(anchor: HTMLButtonElement): void {
     this.hideOverflowMenu();
     const menu = el('div', 'dock-context-menu dock-tab-overflow-menu', 'position:fixed;z-index:10010;max-height:60vh;overflow-y:auto;');
     menu.setAttribute('role', 'menu');
@@ -489,42 +511,63 @@ export class TabGroupView {
       const panel = this.panels.get(pid);
       if (!panel) continue;
       const it = el('div', 'dock-context-menu-item dock-tab-overflow-menu-item', 'display:flex;align-items:center;min-width:160px;max-width:320px;');
-      setAttrs(it, { role: 'menuitem', 'data-panel-id': pid });
+      setAttrs(it, { role: 'menuitem', 'data-panel-id': pid, tabindex: '-1' });
       if (pid === this.node.activePanel) it.setAttribute('aria-current', 'true');
       const lbl = el('span', undefined, 'flex:1;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;');
       lbl.textContent = panel.title; it.appendChild(lbl);
       it.addEventListener('mousedown', (e) => { e.preventDefault(); e.stopPropagation(); });
       it.addEventListener('click', (e) => {
-        e.stopPropagation(); this.hideOverflowMenu();
+        e.stopPropagation(); this.hideOverflowMenu(true);
         this.callbacks.onSetActivePanel(this.node.id, pid);
         this.callbacks.onSetActivePane(pid); this.scrollTabIntoView(pid);
       });
       menu.appendChild(it);
     }
-    if (this.element.closest('.dark')) menu.classList.add('dark');
+    if (anchor === this.tabSwitcherBtn) {
+      menu.appendChild(el('div', 'dock-context-menu-separator'));
+      const show = el('div', 'dock-context-menu-item');
+      setAttrs(show, { role: 'menuitem', tabindex: '-1' });
+      show.textContent = this.strings.showHeader;
+      show.addEventListener('click', (e) => { e.stopPropagation(); this.hideOverflowMenu(); this.toggleHeaderCollapsed(); });
+      menu.appendChild(show);
+    }
+    this.applyThemeToMenu(menu);
     document.body.appendChild(menu);
-    const br = this.overflowBtn.getBoundingClientRect(), mr = menu.getBoundingClientRect();
+    const br = anchor.getBoundingClientRect(), mr = menu.getBoundingClientRect();
     let left = br.right - mr.width, top = br.bottom + 2;
     if (left < 4) left = 4;
     if (left + mr.width > window.innerWidth - 4) left = window.innerWidth - mr.width - 4;
     if (top + mr.height > window.innerHeight - 4) top = br.top - mr.height - 2;
     menu.style.left = `${left}px`; menu.style.top = `${top}px`;
-    this.overflowMenuEl = menu;
-    this.overflowBtn.setAttribute('aria-expanded', 'true');
+    this.overflowMenuEl = menu; this.overflowMenuAnchor = anchor;
+    anchor.setAttribute('aria-expanded', 'true');
+    (menu.querySelector<HTMLElement>('[aria-current]') ?? menu.querySelector<HTMLElement>('[role="menuitem"]'))?.focus({ preventScroll: true });
     this.overflowMenuOutsideHandler = (ev: MouseEvent) => {
       const t = ev.target as Node;
-      if (this.overflowMenuEl && !this.overflowMenuEl.contains(t) && t !== this.overflowBtn) this.hideOverflowMenu();
+      if (this.overflowMenuEl && !this.overflowMenuEl.contains(t) && !anchor.contains(t)) this.hideOverflowMenu();
     };
-    this.overflowMenuKeyHandler = (ev: KeyboardEvent) => { if (ev.key === 'Escape') { ev.stopPropagation(); this.hideOverflowMenu(); } };
+    this.overflowMenuKeyHandler = (ev: KeyboardEvent) => {
+      const items = Array.from(menu.querySelectorAll<HTMLElement>('[role="menuitem"]')), at = items.indexOf(document.activeElement as HTMLElement);
+      if (ev.key === 'Escape') this.hideOverflowMenu(true);
+      else if (ev.key === 'Tab') { this.hideOverflowMenu(true); return; }
+      else if (ev.key === 'ArrowDown') items[(at + 1) % items.length]?.focus();
+      else if (ev.key === 'ArrowUp') items[(at <= 0 ? items.length : at) - 1]?.focus();
+      else if (ev.key === 'Home') items[0]?.focus();
+      else if (ev.key === 'End') items[items.length - 1]?.focus();
+      else if ((ev.key === 'Enter' || ev.key === ' ') && at >= 0) items[at].click();
+      else return;
+      ev.preventDefault(); ev.stopPropagation();
+    };
     document.addEventListener('mousedown', this.overflowMenuOutsideHandler, true);
     document.addEventListener('keydown', this.overflowMenuKeyHandler, true);
   }
 
-  private hideOverflowMenu(): void {
+  private hideOverflowMenu(returnFocus = false): void {
+    if (returnFocus) this.overflowMenuAnchor?.focus({ preventScroll: true });
     this.overflowMenuEl?.remove(); this.overflowMenuEl = null;
     if (this.overflowMenuOutsideHandler) { document.removeEventListener('mousedown', this.overflowMenuOutsideHandler, true); this.overflowMenuOutsideHandler = null; }
     if (this.overflowMenuKeyHandler) { document.removeEventListener('keydown', this.overflowMenuKeyHandler, true); this.overflowMenuKeyHandler = null; }
-    this.overflowBtn?.setAttribute('aria-expanded', 'false');
+    this.overflowMenuAnchor?.setAttribute('aria-expanded', 'false'); this.overflowMenuAnchor = null;
   }
 
   private scrollTabIntoView(panelId: string): void {

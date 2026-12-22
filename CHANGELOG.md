@@ -9,19 +9,22 @@ This project follows [Semantic Versioning](https://semver.org/).
 ### Added
 - **Popout windows** — a panel can move to its own browser window from its header, its tab's context menu or `api.popoutPanel()`, keeping its state, and returns to its exact place when the window closes. Popouts are saved with the layout. New options `allowPopout`, `popoutUrl`, `popoutAdapter`, `onPopoutOpened`, `onPopoutClosed`, `onPopoutFailed`, and `PanelConfig.allowPopout`
 - `createOpenFinPopoutAdapter()` — opens popouts as OpenFin windows (not yet tested in an OpenFin runtime)
+- **Hide the header of a group with several tabs** — before, only a group with one tab could. A small dropdown in the corner switches tabs while the header is hidden. `api.setHeaderCollapsed()` does it from code. The tab lists also work from the keyboard and mark the current tab
 
 ### Changed
+- `TabGroupNode.headerCollapsed` is no longer ignored in groups with several tabs
 - The popout button is shown by default; set `allowPopout: false` to hide it
 - Ctrl+Tab (and Ctrl+Shift+Tab) opens the pane navigator, as documented, instead of switching panel at once. It opens on the next panel, and goes there when Ctrl is released
 
 ### Fixed
 - `POPOUT_PANEL` hid the panel without opening a window
 - **`resourceStrings` had no effect**: custom labels now reach every button and menu, including popout windows, and changing or clearing them applies at once. "Close to the Right" and the hide/show header labels can be translated too (`closeToRight`, `hideHeader`, `showHeader`), and the Angular component has a `resourceStrings` input
-
 - **Ctrl+W closed two panels** when a tab or panel header had the focus, and closed them without calling `onWillClose`. It now closes one, and asks first
 - Ctrl+Shift+Arrow docked the panel next to the active one instead of the active one
 - **Docking rules that had no effect**: `allowRootDock: false` now removes the edge drop targets, `PanelConfig.allowDocking: false` keeps other panels out of the panel's group, and `disabled` and `floatable: false` panels can no longer be dragged out to float
 - A locked group could be left by docking to an edge or splitting, and entered by dropping a floating panel. Groups that take no panels no longer show drop targets
+- A floating panel could not be docked back if its group's header was hidden meanwhile
+- Tab menus ignored the colours of a custom theme
 - The pane navigator (Ctrl+Tab, Alt+F7) never opened
 - Dropping a floating panel on an edge took two undo steps
 

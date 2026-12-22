@@ -388,6 +388,14 @@ Without a `createWatermark` callback, a minimal built-in placeholder is used.
 
 When the tab strip is narrower than the sum of its tabs, a ▾ chevron appears on the right edge of the header. Clicking it opens a dropdown listing the hidden tabs; selecting one activates the tab and scrolls it into view. The menu is portaled to `document.body` and inherits the dock's theme.
 
+### Hidden Headers
+
+Hover a group's header and click the ⌃ button to hide it (and its tab strip). Hover the top edge of the panel and click to bring it back.
+
+When the group has several tabs, a faint ▾ stays in the top-right corner. It shows the current tab's name on hover, and opens a list for switching tabs or showing the header again. The list works from the keyboard with the arrow keys, Enter and Escape.
+
+From code, call `api.setHeaderCollapsed(groupId, true)`. The state is saved with the layout as `TabGroupNode.headerCollapsed`. A panel added to, or docked back into, the group shows the header again. Other panels cannot be dragged into a group while its header is hidden.
+
 ### Split Size Constraints
 
 Splitters honor per-child aggregated constraints derived from each panel's `minimumWidth` / `maximumWidth` / `minimumHeight` / `maximumHeight`:

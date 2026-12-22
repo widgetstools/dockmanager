@@ -115,11 +115,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (state.panels.has(panelId)) return state;
       const panels = new Map(state.panels); panels.set(panelId, config);
       const t = tree(state.layout), resolved = resolveGroup(t, state.layout, target);
-      let nt: LayoutTree;
-      if (resolved) {
-        nt = t.insertPanel(resolved, panelId, position || 'center');
-        if (resolved.headerCollapsed) nt = nt.updateGroup(resolved.id, { headerCollapsed: undefined });
-      } else nt = new LayoutTree(newRoot(panelId));
+      const nt = insertOrCreate(t, resolved, panelId, position);
       return { ...state, panels, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'CLOSE_PANEL': {
@@ -160,10 +156,9 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (state.panels.get(panelId)?.dockable === false) return state;
       const t = tree(state.layout);
       let tg = targetGroupId ? t.findGroup(targetGroupId) : null;
-      if (tg && isClosedToDrops(state, tg)) return state;
+      if (tg && (tg.headerCollapsed || isClosedToDrops(state, tg))) return state;
       if (!tg && pl.sourceGroupId) tg = t.findGroup(pl.sourceGroupId);
       if (!tg) tg = resolveGroup(t, state.layout);
-      if (tg?.headerCollapsed) return state;
       // Docking back with no group named must work, so it goes beside a group that is closed.
       const nt = insertOrCreate(t, tg, panelId, tg && isClosedToDrops(state, tg) ? 'right' : position || 'center');
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };

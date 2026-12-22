@@ -120,7 +120,8 @@ function removePanelInner(node: LayoutNode, panelId: string): LayoutNode | null 
 
 function insertInGroupInner(root: LayoutNode, targetGroupId: string, panelId: string): LayoutNode {
   if (root.type === 'tabgroup') {
-    return root.id === targetGroupId ? { ...root, panels: [...root.panels, panelId], activePanel: panelId } : root;
+    // A hidden header comes back, to show that a tab has arrived.
+    return root.id === targetGroupId ? { ...root, panels: [...root.panels, panelId], activePanel: panelId, ...(root.headerCollapsed && { headerCollapsed: undefined }) } : root;
   }
   return { ...root, children: root.children.map(c => insertInGroupInner(c, targetGroupId, panelId)) };
 }

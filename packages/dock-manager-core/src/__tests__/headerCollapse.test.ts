@@ -342,8 +342,7 @@ describe('headerCollapsed serialization', () => {
     expect(tg?.headerCollapsed).toBe(true);
   });
 
-  it('headerCollapsed is ignored on multi-panel groups during deserialization', () => {
-    // Craft an invalid state: multi-panel group with headerCollapsed
+  it('a saved hidden header is honoured in a group with several tabs', () => {
     const state: DockManagerState = {
       layout: {
         type: 'tabgroup',
@@ -363,14 +362,12 @@ describe('headerCollapsed serialization', () => {
       nextZIndex: 1000,
       activePaneId: 'p1',
     };
-    // The view should ignore this in the constructor (panels.length !== 1)
     const callbacks = makeCallbacks();
     const tgNode = state.layout as TabGroupNode;
     const view = new TabGroupView(tgNode, state.panels, 'p1', undefined, callbacks);
     // data-dock-target should be present (not removed)
     expect(view.element.getAttribute('data-dock-target')).toBe('tg_multi');
-    // data-header-collapsed should NOT be set
-    expect(view.element.hasAttribute('data-header-collapsed')).toBe(false);
+    expect(view.element.hasAttribute('data-header-collapsed')).toBe(true);
     view.dispose();
   });
 });
@@ -426,7 +423,7 @@ describe('TabGroupView header collapse — data-dock-target', () => {
     view.dispose();
   });
 
-  it('keeps data-dock-target when multi-panel update forces uncollapse', () => {
+  it('keeps data-dock-target when a second panel arrives and the header comes back', () => {
     const callbacks = makeCallbacks();
     const node: TabGroupNode = {
       type: 'tabgroup', id: 'tg1', panels: ['p1'], activePanel: 'p1', headerCollapsed: true,
@@ -437,7 +434,7 @@ describe('TabGroupView header collapse — data-dock-target', () => {
     // data-dock-target stays present even while collapsed
     expect(view.element.getAttribute('data-dock-target')).toBe('tg1');
 
-    // Now update with two panels — should auto-uncollapse
+    // The reducer clears headerCollapsed when a panel joins
     const updatedNode: TabGroupNode = {
       type: 'tabgroup', id: 'tg1', panels: ['p1', 'p2'], activePanel: 'p1',
     };
@@ -446,8 +443,6 @@ describe('TabGroupView header collapse — data-dock-target', () => {
     // data-dock-target should be restored
     expect(view.element.getAttribute('data-dock-target')).toBe('tg1');
     expect(view.element.hasAttribute('data-header-collapsed')).toBe(false);
-    // Should have notified reducer to clear collapsed state
-    expect(callbacks.onSetHeaderCollapsed).toHaveBeenCalledWith('tg1', false);
 
     view.dispose();
   });
@@ -525,7 +520,7 @@ describe('TabGroupView update() — headerCollapsed sync', () => {
     view.dispose();
   });
 
-  it('does not collapse multi-panel groups even if headerCollapsed is set', () => {
+  it('collapses groups with several panels too', () => {
     const node: TabGroupNode = {
       type: 'tabgroup', id: 'tg1', panels: ['p1', 'p2'], activePanel: 'p1',
       headerCollapsed: true,
@@ -533,9 +528,8 @@ describe('TabGroupView update() — headerCollapsed sync', () => {
     const panels = new Map([['p1', { id: 'p1', title: 'P1' }], ['p2', { id: 'p2', title: 'P2' }]]) as any;
     const view = new TabGroupView(node, panels, 'p1', undefined, makeCallbacks());
 
-    // Should NOT be collapsed (multi-panel)
     expect(view.element.getAttribute('data-dock-target')).toBe('tg1');
-    expect(view.element.hasAttribute('data-header-collapsed')).toBe(false);
+    expect(view.element.hasAttribute('data-header-collapsed')).toBe(true);
 
     view.dispose();
   });
@@ -567,8 +561,6 @@ describe('TabGroupView — single/multi panel transitions', () => {
     // Uncollapsed
     expect(view.element.getAttribute('data-dock-target')).toBe('tg1');
     expect(view.element.hasAttribute('data-header-collapsed')).toBe(false);
-    // Reducer notified
-    expect(callbacks.onSetHeaderCollapsed).toHaveBeenCalledWith('tg1', false);
 
     view.dispose();
   });
