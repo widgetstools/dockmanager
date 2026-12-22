@@ -124,7 +124,7 @@ describe('resolvePopoutUrl', () => {
   it('allows same-origin pages only', () => {
     expect(resolvePopoutUrl(undefined)).toEqual({ url: 'about:blank' });
     expect(resolvePopoutUrl('/popout.html')).toEqual({ url: `${location.origin}/popout.html` });
-    for (const bad of ['https://example.com/', 'javascript:alert(1)', 'data:text/html,x', 'http://'])
+    for (const bad of ['https://example.com/', 'javascript:alert(1)', 'data:text/html,x', 'vbscript:x', `blob:${location.origin}/x`, 'http://'])
       expect(resolvePopoutUrl(bad)).toHaveProperty('error');
   });
 });

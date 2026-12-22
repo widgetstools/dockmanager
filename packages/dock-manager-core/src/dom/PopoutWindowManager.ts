@@ -91,7 +91,7 @@ export function resolvePopoutUrl(url: string | undefined): { url: string } | { e
   let resolved: URL;
   try { resolved = new URL(url, document.baseURI); }
   catch { return { error: new Error(`popoutUrl is not a valid URL: ${url}`) }; }
-  if (resolved.protocol !== location.protocol || resolved.host !== location.host || /^(javascript|data|blob|file):$/.test(resolved.protocol))
+  if (!/^https?:$/.test(resolved.protocol) || resolved.origin !== location.origin)
     return { error: new Error(`popoutUrl must be same-origin with the page: ${url}`) };
   return { url: resolved.href };
 }
