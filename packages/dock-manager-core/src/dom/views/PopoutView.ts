@@ -1,5 +1,6 @@
 import type { PanelConfig } from '../../types/dock';
-import { type DockResourceStrings, defaultResourceStrings } from '../../types/resourceStrings';
+import type { DockResourceStrings } from '../../types/resourceStrings';
+import { setLabel } from '../labels';
 import type { IDisposable } from '../../utils/lifecycle';
 import { iconDockBack } from '../icons';
 
@@ -21,9 +22,8 @@ export class PopoutView {
 
   constructor(
     private readonly root: HTMLElement, panel: PanelConfig,
-    private readonly callbacks: PopoutViewCallbacks, strings?: Partial<DockResourceStrings>,
+    private readonly callbacks: PopoutViewCallbacks, strings: DockResourceStrings,
   ) {
-    const rs = { ...defaultResourceStrings, ...strings };
     const doc = root.ownerDocument;
     this.element = doc.createElement('div');
     this.element.className = 'dock-manager-root dock-popout-window dock-pane-active';
@@ -38,8 +38,7 @@ export class PopoutView {
     if (panel.dockable !== false) {
       const btn = doc.createElement('button');
       btn.className = 'dock-floating-titlebar-btn';
-      btn.title = rs.dock;
-      btn.setAttribute('aria-label', rs.dock);
+      setLabel(btn, 'dock', strings);
       btn.setAttribute('data-action', 'dock-popout');
       btn.innerHTML = iconDockBack();
       btn.addEventListener('click', () => callbacks.onDockBack());

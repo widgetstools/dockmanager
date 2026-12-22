@@ -1,6 +1,7 @@
 import type { FloatingPanel, PanelConfig, DockPosition } from '../../types/dock';
 import type { DockResourceStrings } from '../../types/resourceStrings';
 import { defaultResourceStrings } from '../../types/resourceStrings';
+import { setLabel } from '../labels';
 import { iconClose, iconPopout, iconDockBack } from '../icons';
 import type { DragManager as DockDragManager } from '../DragManager';
 import {
@@ -39,12 +40,11 @@ const el = <K extends keyof HTMLElementTagNameMap>(tag: K, cls: string, style: s
   return e;
 };
 
-const makeTitleBtn = (cls: string, action: string, panelId: string, title: string, html: string): HTMLButtonElement => {
+const makeTitleBtn = (cls: string, action: string, panelId: string, label: keyof DockResourceStrings, strings: DockResourceStrings, html: string): HTMLButtonElement => {
   const btn = el('button', cls, '');
   btn.setAttribute('data-action', action);
   btn.setAttribute('data-panel-id', panelId);
-  btn.title = title;
-  btn.setAttribute('aria-label', title);
+  setLabel(btn, label, strings);
   btn.innerHTML = html;
   return btn;
 };
@@ -71,20 +71,18 @@ export class FloatingWindowView {
   private boundResizeUp: (() => void) | null = null;
   private dragRafId: number | null = null;
   private resizeRafId: number | null = null;
-  private resourceStrings: DockResourceStrings;
 
   constructor(
     floating: FloatingPanel,
     panel: PanelConfig,
     activePaneId: string,
     callbacks: FloatingWindowViewCallbacks,
-    resourceStrings?: Partial<DockResourceStrings>,
+    strings: DockResourceStrings = defaultResourceStrings,
   ) {
     this.floating = floating;
     this.panel = panel;
     this.activePaneId = activePaneId;
     this.callbacks = callbacks;
-    this.resourceStrings = { ...defaultResourceStrings, ...resourceStrings };
     const { panelId } = floating;
 
     // Root element
@@ -108,10 +106,10 @@ export class FloatingWindowView {
     // Title bar buttons
     const btnContainer = el('div', '', 'display:flex;align-items:center;gap:0;');
     if (callbacks.canPopout?.(panelId))
-      btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'popout', panelId, this.resourceStrings.popout, iconPopout()));
+      btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'popout', panelId, 'popout', strings, iconPopout()));
     if (panel.dockable !== false)
-      btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'dock-back', panelId, this.resourceStrings.dock, iconDockBack()));
-    btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'close', panelId, this.resourceStrings.close, iconClose(14)));
+      btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'dock-back', panelId, 'dock', strings, iconDockBack()));
+    btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'close', panelId, 'close', strings, iconClose(14)));
     this.titleBarEl.appendChild(btnContainer);
 
     // Title bar drag (left button only, not on buttons)

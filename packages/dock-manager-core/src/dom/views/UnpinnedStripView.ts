@@ -1,5 +1,7 @@
 import type { DockEdge, UnpinnedPanel, PanelConfig } from '../../types/dock';
+import { type DockResourceStrings, defaultResourceStrings } from '../../types/resourceStrings';
 import { iconClose, iconPin } from '../icons';
+import { setLabel } from '../labels';
 import { MutableDisposable, type IDisposable } from '../../utils/lifecycle';
 
 export type { IDisposable };
@@ -28,7 +30,10 @@ export class UnpinnedStripView {
   private resizeMove: ((e: MouseEvent) => void) | null = null;
   private resizeUp: ((e: MouseEvent) => void) | null = null;
 
-  constructor(edge: DockEdge, unpinnedPanels: UnpinnedPanel[], panels: Map<string, PanelConfig>, callbacks: UnpinnedStripViewCallbacks) {
+  constructor(
+    edge: DockEdge, unpinnedPanels: UnpinnedPanel[], panels: Map<string, PanelConfig>, callbacks: UnpinnedStripViewCallbacks,
+    private readonly strings: DockResourceStrings = defaultResourceStrings,
+  ) {
     this.edge = edge;
     this.unpinnedPanels = unpinnedPanels;
     this.panels = panels;
@@ -128,7 +133,7 @@ export class UnpinnedStripView {
     const btnCss = 'padding:4px;color:hsl(var(--dock-text));cursor:pointer;background:none;border:none;display:flex;align-items:center;';
     const pinBtn = document.createElement('button');
     pinBtn.style.cssText = btnCss;
-    pinBtn.title = 'Pin panel (dock back)';
+    setLabel(pinBtn, 'pin', this.strings);
     pinBtn.innerHTML = iconPin();
     pinBtn.addEventListener('click', () => { this.closeFlyout(); this.callbacks.onPinPanel(panelId); });
     btnGroup.appendChild(pinBtn);
@@ -136,7 +141,7 @@ export class UnpinnedStripView {
     closeBtn.setAttribute('data-action', 'close');
     closeBtn.setAttribute('data-panel-id', panelId);
     closeBtn.style.cssText = btnCss;
-    closeBtn.title = 'Close panel';
+    setLabel(closeBtn, 'close', this.strings);
     closeBtn.innerHTML = iconClose(14);
     closeBtn.addEventListener('click', () => { this.closeFlyout(); this.callbacks.onClosePanel(panelId); });
     btnGroup.appendChild(closeBtn);

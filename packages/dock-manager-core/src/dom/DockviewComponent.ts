@@ -18,6 +18,8 @@ import { TabGroupView, type TabGroupViewCallbacks } from './views/TabGroupView';
 import { SplitView } from './views/SplitView';
 import { FloatingWindowView, type FloatingWindowViewCallbacks } from './views/FloatingWindowView';
 import { UnpinnedStripView } from './views/UnpinnedStripView';
+import { type DockResourceStrings, resolveResourceStrings } from '../types/resourceStrings';
+import { relabel } from './labels';
 import { PopoutController, type PopoutOptions } from './PopoutController';
 import { RenderContainerManager, moveInto } from './RenderContainerManager';
 import type { DockTheme } from '../theme/DockTheme';
@@ -42,7 +44,7 @@ export interface DockviewComponentOptions extends PopoutOptions {
   theme?: 'light' | 'dark' | DockTheme;
   allowRootDock?: boolean;
   allowSplitterDock?: boolean;
-  resourceStrings?: Partial<import('../types/resourceStrings').DockResourceStrings>;
+  resourceStrings?: Partial<DockResourceStrings>;
   strictMode?: boolean;
 }
 
@@ -61,6 +63,8 @@ export class DockviewComponent {
   private panelApis = new Map<string, PanelApi>();
   private renderManager!: RenderContainerManager;
   private popouts: PopoutController;
+  /** One object for every view, changed in place when the option changes. */
+  private readonly strings: DockResourceStrings;
   private _api: DockviewApi | null = null;
   private maximizeOverlay: MaximizeOverlayView | null = null;
   private maximizeOverlayPanelId: string | undefined;
@@ -123,7 +127,9 @@ export class DockviewComponent {
     this.rootEl.addEventListener('mousedown', this.onActionClick);
     this.rootEl.addEventListener('click', this.onKeyboardClick);
 
+    this.strings = resolveResourceStrings(options.resourceStrings);
     this.popouts = new PopoutController({
+      strings: this.strings,
       rootEl: this.rootEl,
       options: () => this.options,
       getState: () => this.state,
@@ -310,6 +316,11 @@ export class DockviewComponent {
     Object.assign(this.options, options);
     if (options.theme !== undefined) this.applyThemeOption(options.theme);
     this.applyPopoutOption();
+    if ('resourceStrings' in options) {
+      Object.assign(this.strings, resolveResourceStrings(options.resourceStrings));
+      relabel(this.rootEl, this.strings);
+      this.popouts.relabel();
+    }
     if (options.onWillDrop !== undefined) {
       this.dragManager.setOnWillDrop(options.onWillDrop
         ? (event, sourceId, targetId, position) => { options.onWillDrop?.(event, sourceId, targetId, position); }
@@ -539,7 +550,7 @@ export class DockviewComponent {
       createHeaderActions: this.options.createHeaderActions,
       createWatermark: this.options.createWatermark,
     };
-    const view = new TabGroupView(node, this.state.panels, this.state.activePaneId, this.state.maximizedPanelId, callbacks);
+    const view = new TabGroupView(node, this.state.panels, this.state.activePaneId, this.state.maximizedPanelId, callbacks, this.strings);
     this.tabGroupViews.set(node.id, view);
     return view.element;
   }
@@ -624,7 +635,7 @@ export class DockviewComponent {
           getDragManager: () => this.dragManager,
           createContent: (panelId, container) => this.getOrCreateContent(panelId, container),
         };
-        const view = new FloatingWindowView(fp, panel, this.state.activePaneId, callbacks);
+        const view = new FloatingWindowView(fp, panel, this.state.activePaneId, callbacks, this.strings);
         this.floatingViews.set(fpId, view);
         this.rootEl.appendChild(view.element);
       }
@@ -661,7 +672,7 @@ export class DockviewComponent {
           onClosePanel: (panelId) => { this.closePanel(panelId); },
           onResizeUnpinned: (panelId, size) => { this.dispatch({ type: 'RESIZE_UNPINNED', panelId, size }); },
           createContent: (panelId, cont) => this.getOrCreateContent(panelId, cont),
-        });
+        }, this.strings);
         this.unpinnedStripViews.set(edge, view);
         container.appendChild(view.stripEl);
       }
@@ -681,7 +692,7 @@ export class DockviewComponent {
           this.maximizeOverlay = new MaximizeOverlayView(this.state.maximizedPanelId, panel, {
             onRestorePanel: (panelId) => { this.dispatch({ type: 'RESTORE_PANEL', panelId }); },
             createContent: (panelId, container) => this.getOrCreateContent(panelId, container),
-          });
+          }, this.strings);
           this.rootEl.appendChild(this.maximizeOverlay.element);
         }
       }

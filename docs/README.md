@@ -222,6 +222,9 @@ interface DockManagerCoreProps {
   /** Whether to show edge dock indicators. Defaults to true. */
   allowRootDock?: boolean;
 
+  /** Labels for buttons and menus, for translation. Missing ones stay in English. */
+  resourceStrings?: Partial<DockResourceStrings>;
+
   /** Additional className for root container */
   className?: string;
 }
@@ -280,6 +283,7 @@ dockRef.current.getApi();             // Get DockviewApi for high-level control
 @Input() createHeaderActions?: HeaderActionsRenderer;
 @Input() theme?: 'light' | 'dark' | DockTheme;
 @Input() allowRootDock?: boolean;
+@Input() resourceStrings?: Partial<DockResourceStrings>; // Translated labels for buttons and menus
 
 // Outputs
 @Output() ready = new EventEmitter<DockviewApi>();          // Emits API on init

@@ -1,6 +1,7 @@
 import type { TabGroupNode, PanelConfig, DockManagerState } from '../../types/dock';
 import type { DockResourceStrings } from '../../types/resourceStrings';
 import { defaultResourceStrings } from '../../types/resourceStrings';
+import { setLabel } from '../labels';
 import { TabOverflowObserver, type TabOverflowState } from '../TabOverflowObserver';
 import { iconClose, iconMaximize, iconRestore, iconFloat, iconPopout, iconUnpin } from '../icons';
 import { MutableDisposable } from '../../utils/lifecycle';
@@ -75,7 +76,6 @@ export class TabGroupView {
   private headerCollapsed = false;
   private headerCollapsePill: HTMLButtonElement | null = null;
   private headerHoverZone: HTMLDivElement | null = null;
-  private resourceStrings: DockResourceStrings;
   private contextMenuEl: HTMLDivElement | null = null;
   private contextMenuCleanup: (() => void) | null = null;
   private previousActiveId: string | null = null;
@@ -83,14 +83,14 @@ export class TabGroupView {
   constructor(
     node: TabGroupNode, panels: Map<string, PanelConfig>, activePaneId: string,
     maximizedPanelId: string | undefined, callbacks: TabGroupViewCallbacks,
-    resourceStrings?: Partial<DockResourceStrings>,
+    /** Shared and live: the dock manager changes its labels in place. */
+    private readonly strings: DockResourceStrings = defaultResourceStrings,
   ) {
     this.node = node;
     this.panels = panels;
     this.activePaneId = activePaneId;
     this.maximizedPanelId = maximizedPanelId;
     this.callbacks = callbacks;
-    this.resourceStrings = { ...defaultResourceStrings, ...resourceStrings };
     const { activePanel } = node;
     this.element = el('div', this.getRootClassName(), 'display:flex;flex-direction:column;height:100%;width:100%;position:relative;');
     setAttrs(this.element, { 'data-dock-target': node.id, role: 'region', 'aria-label': panels.get(activePanel)?.title || 'Panel', 'data-panel-id': activePanel });
@@ -206,12 +206,12 @@ export class TabGroupView {
     const single = this.node.panels.length === 1;
     if (single && !this.headerCollapsePill) {
       const pill = this.headerCollapsePill = el('button', 'dock-header-collapse-pill');
-      pill.setAttribute('aria-label', 'Hide header'); pill.title = 'Hide header';
+      setLabel(pill, 'hideHeader', this.strings);
       pill.innerHTML = chevronUp;
       pill.addEventListener('click', (e) => { e.stopPropagation(); this.toggleHeaderCollapsed(); });
       this.headerEl.appendChild(pill);
       const zone = this.headerHoverZone = el('div', 'dock-header-hover-zone');
-      setAttrs(zone, { role: 'button', 'aria-label': 'Show header' }); zone.title = 'Show header';
+      zone.setAttribute('role', 'button'); setLabel(zone, 'showHeader', this.strings);
       zone.innerHTML = chevronDown;
       zone.addEventListener('click', () => this.toggleHeaderCollapsed());
       this.element.appendChild(zone);
@@ -309,7 +309,8 @@ export class TabGroupView {
     wrap.appendChild(tc);
     const btn = this.overflowBtn = el('button', 'dock-tab-overflow-btn',
       'flex-shrink:0;align-self:stretch;padding:2px 6px;color:hsl(var(--dock-text-muted));cursor:pointer;background:none;border:none;display:none;align-items:center;justify-content:center;');
-    setAttrs(btn, { 'aria-label': this.resourceStrings.tabOverflowMenu ?? 'Show all tabs', 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
+    setLabel(btn, 'tabOverflowMenu', this.strings);
+    setAttrs(btn, { 'aria-haspopup': 'menu', 'aria-expanded': 'false' });
     btn.innerHTML = chevronDown;
     btn.addEventListener('mousedown', (e) => { e.stopPropagation(); e.preventDefault(); });
     btn.addEventListener('click', (e) => { e.stopPropagation(); e.preventDefault(); this.toggleOverflowMenu(); });
@@ -350,13 +351,13 @@ export class TabGroupView {
       menu.appendChild(it);
     };
     const sep = () => menu.appendChild(el('div', 'dock-context-menu-separator'));
-    const locked = !!this.node.locked, { panels: pids } = this.node, rs = this.resourceStrings;
+    const locked = !!this.node.locked, { panels: pids } = this.node, rs = this.strings;
     add(rs.close, () => this.callbacks.onClosePanel(panelId), panel.closable === false || locked);
     if (pids.length > 1) {
       add(rs.closeOthers, () => { for (const p of pids) if (p !== panelId && this.panels.get(p)?.closable !== false) this.callbacks.onClosePanel(p); });
       add(rs.closeAll, () => { for (const p of pids) if (this.panels.get(p)?.closable !== false) this.callbacks.onClosePanel(p); });
       const idx = pids.indexOf(panelId);
-      if (idx < pids.length - 1) add('Close to the Right', () => { for (let i = idx + 1; i < pids.length; i++) if (this.panels.get(pids[i])?.closable !== false) this.callbacks.onClosePanel(pids[i]); });
+      if (idx < pids.length - 1) add(rs.closeToRight, () => { for (let i = idx + 1; i < pids.length; i++) if (this.panels.get(pids[i])?.closable !== false) this.callbacks.onClosePanel(pids[i]); });
     }
     sep();
     add(rs.float, () => this.callbacks.onFloatPanel(panelId), panel.floatable === false || locked);
@@ -383,17 +384,17 @@ export class TabGroupView {
     const ap = this.panels.get(this.node.activePanel), pid = this.node.activePanel;
     const isMax = this.maximizedPanelId === pid;
     if (ap?.disabled) return;
-    const rs = this.resourceStrings, mk = (a: string, t: string, ic: string) => this.createActionButton(a, pid, t, ic);
-    if (ap?.allowPinning !== false) this.actionButtonsEl.appendChild(mk('unpin', rs.unpin, iconUnpin()));
-    if (ap?.allowMaximize !== false) this.actionButtonsEl.appendChild(isMax ? mk('restore', rs.restore, iconRestore()) : mk('maximize', rs.maximize, iconMaximize()));
-    if (!isMax) this.actionButtonsEl.appendChild(mk('float', rs.float, iconFloat()));
-    if (!isMax && this.callbacks.canPopout?.(pid)) this.actionButtonsEl.appendChild(mk('popout', rs.popout, iconPopout()));
+    const mk = (a: string, t: keyof DockResourceStrings, ic: string) => this.createActionButton(a, pid, t, ic);
+    if (ap?.allowPinning !== false) this.actionButtonsEl.appendChild(mk('unpin', 'unpin', iconUnpin()));
+    if (ap?.allowMaximize !== false) this.actionButtonsEl.appendChild(isMax ? mk('restore', 'restore', iconRestore()) : mk('maximize', 'maximize', iconMaximize()));
+    if (!isMax) this.actionButtonsEl.appendChild(mk('float', 'float', iconFloat()));
+    if (!isMax && this.callbacks.canPopout?.(pid)) this.actionButtonsEl.appendChild(mk('popout', 'popout', iconPopout()));
   }
 
-  private createActionButton(action: string, panelId: string, title: string, iconHtml: string): HTMLButtonElement {
+  private createActionButton(action: string, panelId: string, label: keyof DockResourceStrings, iconHtml: string): HTMLButtonElement {
     const btn = el('button', 'dock-action-btn');
-    setAttrs(btn, { 'data-action': action, 'data-panel-id': panelId, 'aria-label': title });
-    btn.title = title; btn.innerHTML = iconHtml;
+    setAttrs(btn, { 'data-action': action, 'data-panel-id': panelId });
+    setLabel(btn, label, this.strings); btn.innerHTML = iconHtml;
     return btn;
   }
 

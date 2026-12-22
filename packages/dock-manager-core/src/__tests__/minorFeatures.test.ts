@@ -3,6 +3,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { FloatingWindowView } from '../dom/views/FloatingWindowView';
 import { DragManager as DockDragManager } from '../dom/DragManager';
+import { resolveResourceStrings } from '../types/resourceStrings';
 import { ContextMenuManager } from '../dom/ContextMenuManager';
 import type { DockManagerState, FloatingPanel, PanelConfig } from '../types/dock';
 import type { DockAction } from '../reducer/dockReducer';
@@ -251,10 +252,10 @@ describe('Minor Features', () => {
         },
       };
 
-      const view = new FloatingWindowView(floating, panel, 'fp1', callbacks, {
+      const view = new FloatingWindowView(floating, panel, 'fp1', callbacks, resolveResourceStrings({
         close: 'Cerrar',
         dock: 'Acoplar',
-      });
+      }));
 
       const closeBtn = view.element.querySelector('[data-action="close"]') as HTMLElement;
       const dockBtn = view.element.querySelector('[data-action="dock-back"]') as HTMLElement;

@@ -32,6 +32,7 @@ import type {
   DockviewComponentOptions,
   IDisposable,
   DockTheme,
+  DockResourceStrings,
   PopoutFailedEvent,
   PopoutWindowAdapter,
 } from '@widgetstools/dock-manager-core';
@@ -90,6 +91,9 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
   /** Whether to show edge dock indicators. Defaults to true. */
   @Input() allowRootDock?: boolean;
 
+  /** Labels for buttons and menus, for translation. Missing ones stay in English. */
+  @Input() resourceStrings?: Partial<DockResourceStrings>;
+
   /** Offer popout windows. Defaults to true. */
   @Input() allowPopout = true;
 
@@ -143,6 +147,7 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
       initialState: this.initialState,
       theme: this.theme,
       allowRootDock: this.allowRootDock,
+      resourceStrings: this.resourceStrings,
       allowPopout: this.allowPopout,
       popoutUrl: this.popoutUrl,
       popoutAdapter: this.popoutAdapter,
@@ -229,6 +234,7 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
     const updates: Partial<DockviewComponentOptions> = {};
     if (changes['theme'] && !changes['theme'].firstChange) updates.theme = this.theme;
     if (changes['allowRootDock'] && !changes['allowRootDock'].firstChange) updates.allowRootDock = this.allowRootDock;
+    if (changes['resourceStrings'] && !changes['resourceStrings'].firstChange) updates.resourceStrings = this.resourceStrings;
     if (changes['allowPopout'] && !changes['allowPopout'].firstChange) updates.allowPopout = this.allowPopout;
     if (changes['popoutUrl'] && !changes['popoutUrl'].firstChange) updates.popoutUrl = this.popoutUrl;
     if (changes['popoutAdapter'] && !changes['popoutAdapter'].firstChange) updates.popoutAdapter = this.popoutAdapter;
