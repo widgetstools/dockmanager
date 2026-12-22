@@ -1,4 +1,4 @@
-import type { LayoutNode, TabGroupNode, SplitNode, DockPosition, DockEdge } from '../types/dock';
+import type { LayoutNode, TabGroupNode, SplitNode, DockPosition, DockEdge, ReturnPoint } from '../types/dock';
 
 // ─── ID generation ─────────────────────────────────────────────────
 export function genId(_prefix?: string): string { return crypto.randomUUID(); }
@@ -239,6 +239,63 @@ function detectEdgeInner(node: LayoutNode, panelId: string, path: string[]): Doc
     return detectEdgeInner(node.children[i], panelId, pos ? [...path, pos] : path);
   }
   return 'left';
+}
+
+// ─── Return points ─────────────────────────────────────────────────
+export function captureReturnPoint(root: LayoutNode, panelId: string): ReturnPoint | undefined {
+  const group = groupForPanelInner(root, panelId);
+  if (!group) return undefined;
+  if (group.panels.length > 1) return { type: 'tab', groupId: group.id, index: group.panels.indexOf(panelId) };
+  const split = searchTree(root, n => n.type === 'split' && n.children.includes(group) ? n : null);
+  if (!split) return undefined;
+  const i = split.children.indexOf(group), before = i < split.children.length - 1;
+  return {
+    type: 'split', group, splitId: split.id, siblingId: split.children[before ? i + 1 : i - 1].id,
+    direction: split.direction, before, size: split.sizes[i] ?? 100 / split.children.length,
+  };
+}
+
+/** Puts a panel back at its return point, or returns null if that place is gone or closed to it. */
+export function restoreAtReturnPoint(root: LayoutNode, panelId: string, to: ReturnPoint): LayoutNode | null {
+  if (to.type === 'tab') {
+    const group = findGroupInner(root, to.groupId);
+    if (!group || group.locked) return null;
+    return updateTabGroupInner(root, group.id, tg => {
+      const panels = [...tg.panels];
+      panels.splice(Math.min(to.index, panels.length), 0, panelId);
+      return { ...tg, panels, activePanel: panelId, headerCollapsed: undefined };
+    });
+  }
+  const group: TabGroupNode = {
+    ...to.group, panels: [panelId], activePanel: panelId,
+    id: findGroupInner(root, to.group.id) ? genId() : to.group.id,
+  };
+  const size = Math.min(Math.max(to.size, 5), 95);
+  let placed = false;
+  const visit = (node: LayoutNode): LayoutNode => {
+    if (placed) return node;
+    if (node.type === 'split' && node.id === to.splitId && node.direction === to.direction) {
+      const at = node.children.findIndex(c => c.id === to.siblingId);
+      if (at !== -1) {
+        placed = true;
+        const index = to.before ? at : at + 1;
+        const children = [...node.children], sizes = node.sizes.map(s => s * (100 - size) / 100);
+        children.splice(index, 0, group); sizes.splice(index, 0, size);
+        return { ...node, children, sizes };
+      }
+    }
+    if (node.id === to.siblingId) {
+      placed = true;
+      return {
+        type: 'split', id: genId(), direction: to.direction,
+        children: to.before ? [group, node] : [node, group],
+        sizes: to.before ? [size, 100 - size] : [100 - size, size],
+      };
+    }
+    return node.type === 'split' ? { ...node, children: node.children.map(visit) } : node;
+  };
+  const result = visit(root);
+  return placed ? result : null;
 }
 
 // ─── Compat wrapper functions ──────────────────────────────────────

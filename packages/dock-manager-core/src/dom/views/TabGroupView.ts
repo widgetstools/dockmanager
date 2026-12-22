@@ -2,7 +2,7 @@ import type { TabGroupNode, PanelConfig, DockManagerState } from '../../types/do
 import type { DockResourceStrings } from '../../types/resourceStrings';
 import { defaultResourceStrings } from '../../types/resourceStrings';
 import { TabOverflowObserver, type TabOverflowState } from '../TabOverflowObserver';
-import { iconClose, iconMaximize, iconRestore, iconFloat, iconUnpin } from '../icons';
+import { iconClose, iconMaximize, iconRestore, iconFloat, iconPopout, iconUnpin } from '../icons';
 import { MutableDisposable } from '../../utils/lifecycle';
 
 export interface IDisposable { dispose(): void; }
@@ -10,6 +10,10 @@ export interface IDisposable { dispose(): void; }
 export interface TabGroupViewCallbacks {
   onClosePanel: (panelId: string) => void;
   onFloatPanel: (panelId: string) => void;
+  onPopoutPanel?: (panelId: string) => void;
+  /** The panel may leave; its button is hidden by class when popouts are off. */
+  canPopout?: (panelId: string) => boolean;
+  isPopoutAllowed?: (panelId: string) => boolean;
   onMaximizePanel: (panelId: string) => void;
   onRestorePanel: (panelId: string) => void;
   onUnpinPanel: (panelId: string) => void;
@@ -356,6 +360,7 @@ export class TabGroupView {
     }
     sep();
     add(rs.float, () => this.callbacks.onFloatPanel(panelId), panel.floatable === false || locked);
+    if (this.callbacks.isPopoutAllowed?.(panelId)) add(rs.popout, () => this.callbacks.onPopoutPanel?.(panelId));
     if (panel.allowPinning !== false) add(rs.unpin, () => this.callbacks.onUnpinPanel(panelId), locked);
     sep();
     add(rs.maximize, () => this.callbacks.onMaximizePanel(panelId), locked);
@@ -382,6 +387,7 @@ export class TabGroupView {
     if (ap?.allowPinning !== false) this.actionButtonsEl.appendChild(mk('unpin', rs.unpin, iconUnpin()));
     if (ap?.allowMaximize !== false) this.actionButtonsEl.appendChild(isMax ? mk('restore', rs.restore, iconRestore()) : mk('maximize', rs.maximize, iconMaximize()));
     if (!isMax) this.actionButtonsEl.appendChild(mk('float', rs.float, iconFloat()));
+    if (!isMax && this.callbacks.canPopout?.(pid)) this.actionButtonsEl.appendChild(mk('popout', rs.popout, iconPopout()));
   }
 
   private createActionButton(action: string, panelId: string, title: string, iconHtml: string): HTMLButtonElement {

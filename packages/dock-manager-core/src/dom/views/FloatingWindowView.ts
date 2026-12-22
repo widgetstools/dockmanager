@@ -1,7 +1,7 @@
 import type { FloatingPanel, PanelConfig, DockPosition } from '../../types/dock';
 import type { DockResourceStrings } from '../../types/resourceStrings';
 import { defaultResourceStrings } from '../../types/resourceStrings';
-import { iconClose, iconDockBack } from '../icons';
+import { iconClose, iconPopout, iconDockBack } from '../icons';
 import type { DragManager as DockDragManager } from '../DragManager';
 import {
   CompositeDisposable,
@@ -20,6 +20,7 @@ const CURSOR_MAP: Record<ResizeDirection, string> = {
 };
 
 export interface FloatingWindowViewCallbacks {
+  canPopout?: (panelId: string) => boolean;
   onUpdateFloating: (panelId: string, updates: Partial<Pick<FloatingPanel, 'x' | 'y' | 'width' | 'height'>>) => void;
   onBringToFront: (panelId: string) => void;
   onDockBack: (panelId: string) => void;
@@ -106,6 +107,8 @@ export class FloatingWindowView {
 
     // Title bar buttons
     const btnContainer = el('div', '', 'display:flex;align-items:center;gap:0;');
+    if (callbacks.canPopout?.(panelId))
+      btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'popout', panelId, this.resourceStrings.popout, iconPopout()));
     if (panel.dockable !== false)
       btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'dock-back', panelId, this.resourceStrings.dock, iconDockBack()));
     btnContainer.appendChild(makeTitleBtn('dock-floating-titlebar-btn', 'close', panelId, this.resourceStrings.close, iconClose(14)));

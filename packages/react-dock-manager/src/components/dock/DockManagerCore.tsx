@@ -26,6 +26,7 @@ import type {
   DockTheme,
   DockResourceStrings,
   DockviewApi,
+  PopoutOptions,
 } from '@widgetstools/dock-manager-core';
 import {
   DockviewComponent,
@@ -46,7 +47,8 @@ export interface WidgetProps {
   api: PanelApi;
 }
 
-export interface DockManagerCoreProps {
+/** Popout windows: `allowPopout`, `popoutUrl`, `popoutAdapter`, `onPopoutOpened`, `onPopoutClosed`, `onPopoutFailed` */
+export interface DockManagerCoreProps extends PopoutOptions {
   /** Initial state for the dock manager */
   initialState: DockManagerState;
   /**
@@ -131,6 +133,12 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
       allowRootDock,
       resourceStrings,
       className,
+      allowPopout,
+      popoutUrl,
+      popoutAdapter,
+      onPopoutOpened,
+      onPopoutClosed,
+      onPopoutFailed,
     } = props;
 
     const containerRef = useRef<HTMLDivElement>(null);
@@ -165,6 +173,12 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
         theme,
         allowRootDock,
         resourceStrings,
+        allowPopout,
+        popoutUrl,
+        popoutAdapter,
+        onPopoutOpened,
+        onPopoutClosed,
+        onPopoutFailed,
 
         createContent: (panelId: string, container: HTMLElement, api: PanelApi): IDisposable => {
           const key = `content:${panelId}:${++portalCounter}`;
@@ -237,6 +251,10 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
         ...(resourceStrings !== undefined && { resourceStrings }),
       });
     }, [themeKey, allowRootDock, resourceStrings]); // eslint-disable-line react-hooks/exhaustive-deps
+
+    useEffect(() => {
+      dockRef.current?.updateOptions({ allowPopout: allowPopout ?? true, popoutUrl, popoutAdapter, onPopoutOpened, onPopoutClosed, onPopoutFailed });
+    }, [allowPopout, popoutUrl, popoutAdapter, onPopoutOpened, onPopoutClosed, onPopoutFailed]);
 
     // Imperative handle for parent components
     useImperativeHandle(ref, () => ({

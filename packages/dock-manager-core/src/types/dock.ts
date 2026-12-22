@@ -14,6 +14,8 @@ export interface PanelConfig {
   allowDocking?: boolean;
   allowMaximize?: boolean;
   allowPinning?: boolean;
+  /** Whether the panel can be moved to its own window (default: true) */
+  allowPopout?: boolean;
   /** Panel restricted to document host area only */
   documentOnly?: boolean;
   /** @deprecated Use `DockManagerState.maximizedPanelId` instead. */
@@ -62,7 +64,14 @@ export type Placement =
   | { type: 'docked'; groupId: string }
   | { type: 'floating'; x: number; y: number; width: number; height: number; zIndex: number; sourceGroupId?: string }
   | { type: 'unpinned'; edge: DockEdge; size: number; sourceGroupId?: string }
-  | { type: 'popout'; windowName: string; x: number; y: number; width: number; height: number };
+  | { type: 'popout'; windowName: string; x: number; y: number; width: number; height: number; returnTo?: ReturnPoint };
+
+/** Where a panel was docked, precise enough to put it back when its window closes. */
+export type ReturnPoint =
+  /** It shared a tab group. */
+  | { type: 'tab'; groupId: string; index: number }
+  /** It was alone in `group`, next to `siblingId` in a split. */
+  | { type: 'split'; group: TabGroupNode; splitId: string; siblingId: string; direction: SplitDirection; before: boolean; size: number };
 
 export interface FloatingPanel {
   panelId: string;

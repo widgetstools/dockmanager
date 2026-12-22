@@ -267,9 +267,9 @@ export class PanelFinder {
         item.textContent = panel.title;
         item.setAttribute('data-panel-id', pid);
         const placement = state.placements.get(pid);
-        if (placement?.type === 'floating' || placement?.type === 'unpinned') {
+        if (placement?.type === 'floating' || placement?.type === 'unpinned' || placement?.type === 'popout') {
           const badge = el('span', 'margin-left:8px;font-size:10px;opacity:0.6;');
-          badge.textContent = placement.type === 'floating' ? '(floating)' : '(unpinned)';
+          badge.textContent = `(${placement.type})`;
           item.appendChild(badge);
         }
         item.addEventListener('mouseenter', () => { item.style.background = 'hsl(var(--dock-hover))'; });

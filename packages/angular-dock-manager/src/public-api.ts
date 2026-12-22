@@ -22,3 +22,7 @@ export type {
   DockManagerState, PreventableDockEvent, HeaderPosition,
   DockTheme, DockThemeColors,
 } from '@widgetstools/dock-manager-core';
+export { browserPopoutAdapter, createOpenFinPopoutAdapter } from '@widgetstools/dock-manager-core';
+export type {
+  PopoutPanelOptions, PopoutFailedEvent, PopoutOptions, PopoutWindowAdapter, PopoutWindowHost, PopoutWindowRequest, PopoutBounds, PopoutFailureReason, OpenFinPopoutAdapterOptions,
+} from '@widgetstools/dock-manager-core';
