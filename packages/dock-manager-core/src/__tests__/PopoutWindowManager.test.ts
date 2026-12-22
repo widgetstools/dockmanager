@@ -1,385 +1,166 @@
 // @vitest-environment jsdom
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
-import { PopoutWindowManager } from '../dom/PopoutWindowManager';
+import {
+  PopoutWindowManager, resolvePopoutUrl,
+  type PopoutOpenResult, type PopoutWindowAdapter, type PopoutWindowHandle,
+} from '../dom/PopoutWindowManager';
+import { createOpenFinPopoutAdapter } from '../dom/openFinPopoutAdapter';
+import { fakeWindow, flush } from './popoutTestUtils';
 
-// ─── Helpers ─────────────────────────────────────────────────────────
-
-function createMockWindow() {
-  const head = document.createElement('head');
-  const body = document.createElement('body');
-  const documentElement = document.createElement('html');
-  documentElement.appendChild(head);
-  documentElement.appendChild(body);
-
-  return {
-    document: {
-      write: vi.fn(),
-      close: vi.fn(),
-      head,
-      body,
-      title: '',
-      createElement: document.createElement.bind(document),
-      documentElement,
-      querySelectorAll: vi.fn(() => []),
-    },
-    close: vi.fn(),
-    closed: false,
-    focus: vi.fn(),
-    addEventListener: vi.fn(),
-    removeEventListener: vi.fn(),
-    screenX: 100,
-    screenY: 100,
-    screenLeft: 100,
-    screenTop: 100,
-    outerWidth: 400,
-    outerHeight: 300,
-  };
-}
-
-// ─── Tests ───────────────────────────────────────────────────────────
+const request = { windowName: 'w', title: 'Chart', x: 10, y: 20, width: 400, height: 300 };
 
 describe('PopoutWindowManager', () => {
+  let win: ReturnType<typeof fakeWindow>;
   let manager: PopoutWindowManager;
-  let mockWindow: ReturnType<typeof createMockWindow>;
+  const open = (callbacks = {}, m = manager): PopoutOpenResult => {
+    let result!: PopoutOpenResult;
+    m.open(request, callbacks, (r) => { result = r; });
+    return result;
+  };
+  const handleOf = (r: PopoutOpenResult): PopoutWindowHandle => { if ('failure' in r) throw new Error(r.failure.reason); return r.handle; };
 
   beforeEach(() => {
-    manager = new PopoutWindowManager();
-    mockWindow = createMockWindow();
-    vi.stubGlobal('open', vi.fn(() => mockWindow));
     vi.useFakeTimers();
+    win = fakeWindow();
+    vi.stubGlobal('open', vi.fn(() => win));
+    manager = new PopoutWindowManager();
+  });
+  afterEach(() => { manager.dispose(); vi.unstubAllGlobals(); vi.useRealTimers(); document.head.innerHTML = ''; document.documentElement.className = ''; });
+
+  it('opens synchronously, so the click still allows it', () => {
+    const handle = handleOf(open());
+    expect(window.open).toHaveBeenCalledWith('about:blank', 'w', 'popup=yes,left=10,top=20,width=400,height=300');
+    expect(win.document.title).toBe('Chart');
+    expect(handle.container.ownerDocument).toBe(win.document);
   });
 
-  afterEach(() => {
-    manager.dispose();
-    vi.unstubAllGlobals();
+  it('reports a blocked popup, and an adapter that throws', () => {
+    vi.stubGlobal('open', () => null);
+    expect(open()).toMatchObject({ failure: { reason: 'blocked' } });
+    const throwing = new PopoutWindowManager({ adapter: () => ({ open() { throw new Error('no'); } }) });
+    expect(open({}, throwing)).toMatchObject({ failure: { reason: 'blocked' } });
+    throwing.dispose();
+  });
+
+  it('reports a window whose document cannot be reached, and closes it', () => {
+    Object.defineProperty(win, 'document', { get() { throw new Error('cross-origin'); } });
+    expect(open()).toMatchObject({ failure: { reason: 'unreachable' } });
+    expect(win.close).toHaveBeenCalled();
+  });
+
+  it('tells a close by the user from a close by the dock manager', () => {
+    const onClosed = vi.fn();
+    handleOf(open({ onClosed })).close();
+    vi.advanceTimersByTime(1000);
+    expect(win.close).toHaveBeenCalled();
+    expect(onClosed).not.toHaveBeenCalled();
+
+    win = fakeWindow();
+    open({ onClosed });
+    win.closed = true;
+    vi.advanceTimersByTime(1000);
+    expect(onClosed).toHaveBeenCalledTimes(1);
+  });
+
+  it('reports bounds only when they change', () => {
+    const onBoundsChanged = vi.fn();
+    open({ onBoundsChanged });
+    vi.advanceTimersByTime(1000);
+    expect(onBoundsChanged).toHaveBeenCalledTimes(1);
+    win.screenX = 500;
+    vi.advanceTimersByTime(1000);
+    expect(onBoundsChanged).toHaveBeenLastCalledWith({ x: 500, y: 20, width: 400, height: 300 });
+    expect(onBoundsChanged).toHaveBeenCalledTimes(2);
+  });
+
+  it('moves the container into the new document when the window is reloaded', () => {
+    const onClosed = vi.fn();
+    const handle = handleOf(open({ onClosed }));
+    win.document = fakeWindow().document;
+    vi.advanceTimersByTime(300);
+    expect(handle.container.ownerDocument).toBe(win.document);
+    expect(win.document.title).toBe('Chart');
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it('closes its windows when the page goes away, without reporting a close', () => {
+    const onClosed = vi.fn();
+    open({ onClosed });
+    window.dispatchEvent(new Event('pagehide'));
+    expect(win.close).toHaveBeenCalled();
+    expect(onClosed).not.toHaveBeenCalled();
+  });
+
+  it('mirrors stylesheets and root classes, then follows changes', async () => {
     vi.useRealTimers();
+    document.documentElement.className = 'dark';
+    document.head.innerHTML = '<style>.a { color: red; }</style><link rel="stylesheet" href="/x.css">';
+    open();
+    const css = () => Array.from(win.document.head.querySelectorAll('style'), s => s.textContent);
+    expect(css()).toEqual(['.a { color: red; }']);
+    expect(win.document.head.querySelector('link')!.href).toMatch(/^http.*\/x\.css$/);
+    expect(win.document.documentElement.className).toBe('dark');
+
+    const late = document.createElement('style'); late.textContent = '.b {}';
+    document.head.prepend(late);
+    document.documentElement.className = 'light';
+    await flush();
+    expect(css()).toEqual(['.b {}', '.a { color: red; }']);
+    expect(win.document.documentElement.className).toBe('light');
+    late.remove();
+    await flush();
+    expect(css()).toEqual(['.a { color: red; }']);
   });
 
-  describe('open()', () => {
-    it('creates a new popout window and returns a handle', () => {
-      const handle = manager.open({ windowName: 'win1', title: 'Test Window' });
+  it('copies rules that CSS-in-JS inserted into an empty <style>', () => {
+    const style = document.createElement('style'); document.head.appendChild(style);
+    style.sheet!.insertRule('.c { color: blue; }');
+    open();
+    expect(win.document.head.querySelector('style')!.textContent).toContain('.c');
+  });
+});
 
-      expect(handle).not.toBeNull();
-      expect(handle!.windowName).toBe('win1');
-      expect(handle!.window).toBe(mockWindow);
-      expect(handle!.container).toBeInstanceOf(HTMLElement);
-      expect(handle!.container.id).toBe('popout-root');
+describe('resolvePopoutUrl', () => {
+  it('allows same-origin pages only', () => {
+    expect(resolvePopoutUrl(undefined)).toEqual({ url: 'about:blank' });
+    expect(resolvePopoutUrl('/popout.html')).toEqual({ url: `${location.origin}/popout.html` });
+    for (const bad of ['https://example.com/', 'javascript:alert(1)', 'data:text/html,x', 'vbscript:x', `blob:${location.origin}/x`, 'http://'])
+      expect(resolvePopoutUrl(bad)).toHaveProperty('error');
+  });
+});
+
+describe('createOpenFinPopoutAdapter', () => {
+  function fakeFin() {
+    const win = fakeWindow(), listeners = new Map<string, (e: any) => void>();
+    const ofWin = {
+      getWebWindow: () => win as unknown as Window, close: vi.fn(async () => {}), setAsForeground: vi.fn(async () => {}),
+      on: vi.fn(async (e: string, l: (e: any) => void) => { listeners.set(e, l); }),
+      removeListener: vi.fn(async (e: string) => { listeners.delete(e); }),
+    };
+    return { win, ofWin, listeners, fin: { Window: { create: vi.fn(async (_: Record<string, unknown>) => ofWin) } } };
+  }
+  const openWith = (adapter: PopoutWindowAdapter, callbacks = {}) => {
+    const m = new PopoutWindowManager({ adapter: () => adapter });
+    return new Promise<PopoutOpenResult>((resolve) => m.open(request, callbacks, resolve));
+  };
+
+  it('creates the window with the bounds and options, and follows its native events', async () => {
+    const { fin, ofWin, listeners } = fakeFin();
+    const onClosed = vi.fn(), onBoundsChanged = vi.fn();
+    const result = await openWith(createOpenFinPopoutAdapter({ fin, windowOptions: { frame: false } }), { onClosed, onBoundsChanged });
+    expect(result).toHaveProperty('handle');
+    expect(fin.Window.create.mock.calls[0][0]).toMatchObject({
+      frame: false, url: 'about:blank', saveWindowState: false, defaultLeft: 10, defaultTop: 20, defaultWidth: 400, defaultHeight: 300,
     });
-
-    it('calls window.open with correct features string', () => {
-      manager.open({
-        windowName: 'win1',
-        title: 'Test',
-        x: 200,
-        y: 150,
-        width: 600,
-        height: 400,
-      });
-
-      expect(window.open).toHaveBeenCalledWith(
-        'about:blank',
-        'win1',
-        expect.stringContaining('left=200'),
-      );
-      const features = (window.open as ReturnType<typeof vi.fn>).mock.calls[0][2] as string;
-      expect(features).toContain('top=150');
-      expect(features).toContain('width=600');
-      expect(features).toContain('height=400');
-    });
-
-    it('uses default position and size when not specified', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-
-      const features = (window.open as ReturnType<typeof vi.fn>).mock.calls[0][2] as string;
-      expect(features).toContain('left=100');
-      expect(features).toContain('top=100');
-      expect(features).toContain('width=400');
-      expect(features).toContain('height=300');
-    });
-
-    it('sets the document title on the popout window', () => {
-      manager.open({ windowName: 'win1', title: 'My Panel' });
-      expect(mockWindow.document.title).toBe('My Panel');
-    });
-
-    it('returns null if window.open returns null (popup blocked)', () => {
-      vi.stubGlobal('open', vi.fn(() => null));
-
-      const handle = manager.open({ windowName: 'blocked', title: 'Blocked' });
-      expect(handle).toBeNull();
-    });
-
-    it('appends a container div to the popout body', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-
-      const container = mockWindow.document.body.querySelector('#popout-root') as HTMLElement;
-      expect(container).not.toBeNull();
-      expect(container.style.width).toBe('100%');
-      expect(container.style.height).toBe('100%');
-    });
-
-    it('sets body margin and padding to 0', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-
-      expect(mockWindow.document.body.style.margin).toBe('0px');
-      expect(mockWindow.document.body.style.padding).toBe('0px');
-    });
-
-    it('returns existing handle and focuses if window is still open', () => {
-      const handle1 = manager.open({ windowName: 'win1', title: 'Test' });
-      const handle2 = manager.open({ windowName: 'win1', title: 'Test' });
-
-      expect(handle1).toBe(handle2);
-      expect(mockWindow.focus).toHaveBeenCalled();
-      // window.open should only be called once
-      expect(window.open).toHaveBeenCalledTimes(1);
-    });
-
-    it('replaces previous window if it was closed externally', () => {
-      const firstMock = createMockWindow();
-      const secondMock = createMockWindow();
-      let callCount = 0;
-      vi.stubGlobal('open', vi.fn(() => {
-        callCount++;
-        return callCount === 1 ? firstMock : secondMock;
-      }));
-
-      const handle1 = manager.open({ windowName: 'win1', title: 'Test' });
-      // Simulate external close
-      firstMock.closed = true;
-      const handle2 = manager.open({ windowName: 'win1', title: 'Test Reopened' });
-
-      expect(handle2).not.toBeNull();
-      expect(handle2!.window).toBe(secondMock);
-      expect(handle2).not.toBe(handle1);
-    });
-
-    it('registers a beforeunload listener on the popout window', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-      expect(mockWindow.addEventListener).toHaveBeenCalledWith(
-        'beforeunload',
-        expect.any(Function),
-      );
-    });
+    listeners.get('bounds-changed')!({ left: 1, top: 2, width: 3, height: 4 });
+    expect(onBoundsChanged).toHaveBeenCalledWith({ x: 1, y: 2, width: 3, height: 4 });
+    listeners.get('closed')!({});
+    expect(onClosed).toHaveBeenCalledTimes(1);
+    expect(listeners.size).toBe(0);
+    expect(ofWin.close).not.toHaveBeenCalled();
   });
 
-  describe('get()', () => {
-    it('returns handle for an open window', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-
-      const handle = manager.get('win1');
-      expect(handle).not.toBeNull();
-      expect(handle!.windowName).toBe('win1');
-    });
-
-    it('returns null for unknown window name', () => {
-      expect(manager.get('nonexistent')).toBeNull();
-    });
-
-    it('returns null if the window has been closed', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-      mockWindow.closed = true;
-
-      expect(manager.get('win1')).toBeNull();
-    });
-  });
-
-  describe('close()', () => {
-    it('closes a specific window by name', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-      manager.close('win1');
-
-      expect(mockWindow.close).toHaveBeenCalled();
-    });
-
-    it('removes the window from tracked windows after close', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-      manager.close('win1');
-
-      expect(manager.get('win1')).toBeNull();
-      expect(manager.getOpenWindowNames()).not.toContain('win1');
-    });
-
-    it('does not throw when closing a nonexistent window', () => {
-      expect(() => manager.close('nonexistent')).not.toThrow();
-    });
-
-    it('does not call window.close if the window is already closed', () => {
-      manager.open({ windowName: 'win1', title: 'Test' });
-      mockWindow.closed = true;
-      manager.close('win1');
-
-      expect(mockWindow.close).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('getOpenWindowNames()', () => {
-    it('returns empty array when no windows are open', () => {
-      expect(manager.getOpenWindowNames()).toEqual([]);
-    });
-
-    it('returns names of all open windows', () => {
-      const mock2 = createMockWindow();
-      let callCount = 0;
-      vi.stubGlobal('open', vi.fn(() => {
-        callCount++;
-        return callCount === 1 ? mockWindow : mock2;
-      }));
-
-      manager.open({ windowName: 'win1', title: 'Win 1' });
-      manager.open({ windowName: 'win2', title: 'Win 2' });
-
-      const names = manager.getOpenWindowNames();
-      expect(names).toContain('win1');
-      expect(names).toContain('win2');
-      expect(names).toHaveLength(2);
-    });
-
-    it('excludes windows that have been closed externally', () => {
-      const mock2 = createMockWindow();
-      let callCount = 0;
-      vi.stubGlobal('open', vi.fn(() => {
-        callCount++;
-        return callCount === 1 ? mockWindow : mock2;
-      }));
-
-      manager.open({ windowName: 'win1', title: 'Win 1' });
-      manager.open({ windowName: 'win2', title: 'Win 2' });
-
-      mockWindow.closed = true;
-      const names = manager.getOpenWindowNames();
-      expect(names).toEqual(['win2']);
-    });
-  });
-
-  describe('dispose()', () => {
-    it('closes all open windows', () => {
-      const mock2 = createMockWindow();
-      let callCount = 0;
-      vi.stubGlobal('open', vi.fn(() => {
-        callCount++;
-        return callCount === 1 ? mockWindow : mock2;
-      }));
-
-      manager.open({ windowName: 'win1', title: 'Win 1' });
-      manager.open({ windowName: 'win2', title: 'Win 2' });
-      manager.dispose();
-
-      expect(mockWindow.close).toHaveBeenCalled();
-      expect(mock2.close).toHaveBeenCalled();
-    });
-
-    it('clears all tracked windows after disposal', () => {
-      manager.open({ windowName: 'win1', title: 'Win 1' });
-      manager.dispose();
-
-      expect(manager.getOpenWindowNames()).toEqual([]);
-      expect(manager.get('win1')).toBeNull();
-    });
-  });
-
-  describe('handle.close()', () => {
-    it('closes the popout window via the handle', () => {
-      const handle = manager.open({ windowName: 'win1', title: 'Test' });
-      handle!.close();
-
-      expect(mockWindow.close).toHaveBeenCalled();
-    });
-  });
-
-  describe('polling callbacks', () => {
-    it('calls onDidClose when the popout window is closed externally', () => {
-      const onDidClose = vi.fn();
-      manager.open({ windowName: 'win1', title: 'Test', onDidClose });
-
-      // Simulate the window being closed
-      mockWindow.closed = true;
-      vi.advanceTimersByTime(500);
-
-      expect(onDidClose).toHaveBeenCalledWith('win1');
-    });
-
-    it('calls onDidResize with window position and size', () => {
-      const onDidResize = vi.fn();
-      manager.open({ windowName: 'win1', title: 'Test', onDidResize });
-
-      vi.advanceTimersByTime(500);
-
-      expect(onDidResize).toHaveBeenCalledWith('win1', 100, 100, 400, 300);
-    });
-
-    it('stops polling after window is closed', () => {
-      const onDidClose = vi.fn();
-      manager.open({ windowName: 'win1', title: 'Test', onDidClose });
-
-      mockWindow.closed = true;
-      vi.advanceTimersByTime(500);
-      expect(onDidClose).toHaveBeenCalledTimes(1);
-
-      // Should not fire again
-      vi.advanceTimersByTime(500);
-      expect(onDidClose).toHaveBeenCalledTimes(1);
-    });
-
-    it('clears poll interval when close() is called', () => {
-      const clearIntervalSpy = vi.spyOn(global, 'clearInterval');
-      manager.open({ windowName: 'win1', title: 'Test' });
-      manager.close('win1');
-
-      expect(clearIntervalSpy).toHaveBeenCalled();
-      clearIntervalSpy.mockRestore();
-    });
-  });
-
-  describe('copyStylesheets', () => {
-    it('copies style elements from parent document to popout', () => {
-      const style = document.createElement('style');
-      style.textContent = '.test { color: red; }';
-      document.head.appendChild(style);
-
-      try {
-        manager.open({ windowName: 'win1', title: 'Test' });
-
-        const popoutStyles = mockWindow.document.head.querySelectorAll('style');
-        expect(popoutStyles.length).toBeGreaterThanOrEqual(1);
-        const copiedStyle = Array.from(popoutStyles).find(
-          (s) => s.textContent === '.test { color: red; }',
-        );
-        expect(copiedStyle).toBeDefined();
-      } finally {
-        document.head.removeChild(style);
-      }
-    });
-
-    it('copies link[rel=stylesheet] elements from parent document', () => {
-      const link = document.createElement('link');
-      link.rel = 'stylesheet';
-      link.href = 'https://example.com/styles.css';
-      document.head.appendChild(link);
-
-      try {
-        manager.open({ windowName: 'win1', title: 'Test' });
-
-        const popoutLinks = mockWindow.document.head.querySelectorAll('link[rel="stylesheet"]');
-        expect(popoutLinks.length).toBeGreaterThanOrEqual(1);
-        const copiedLink = Array.from(popoutLinks).find(
-          (l) => (l as HTMLLinkElement).href === 'https://example.com/styles.css',
-        );
-        expect(copiedLink).toBeDefined();
-      } finally {
-        document.head.removeChild(link);
-      }
-    });
-
-    it('copies html className for dark mode support', () => {
-      document.documentElement.className = 'dark theme-custom';
-
-      try {
-        manager.open({ windowName: 'win1', title: 'Test' });
-        expect(mockWindow.document.documentElement.className).toBe('dark theme-custom');
-      } finally {
-        document.documentElement.className = '';
-      }
-    });
+  it('fails as blocked outside OpenFin', async () => {
+    expect(await openWith(createOpenFinPopoutAdapter())).toMatchObject({ failure: { reason: 'blocked' } });
   });
 });

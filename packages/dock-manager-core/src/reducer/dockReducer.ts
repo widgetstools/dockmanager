@@ -5,6 +5,7 @@ import type {
 import {
   LayoutTree, findTabGroupForPanel, findFirstTabGroup, collectAllPanelsOrdered,
   findNextPanel, findPreviousPanel, detectPanelEdge, insertAtEdge, genId,
+  captureReturnPoint, restoreAtReturnPoint,
 } from '../layout/LayoutTree';
 
 export type DockAction =
@@ -85,6 +86,11 @@ function getPlacement<T extends Placement['type']>(state: DockManagerState, pane
 function bumpZ(state: DockManagerState, panelId: string, patch: Partial<Placement>): DockManagerState {
   const p = state.placements.get(panelId)!;
   return { ...state, placements: clonePlacements(state.placements, panelId, { ...p, ...patch, zIndex: state.nextZIndex } as Placement), nextZIndex: state.nextZIndex + 1 };
+}
+
+export function canPopout(state: DockManagerState, panelId: string): boolean {
+  const panel = state.panels.get(panelId);
+  return !!panel && panel.allowPopout !== false && !panel.disabled && !tree(state.layout).groupForPanel(panelId)?.locked;
 }
 
 // ─── Reducer ────────────────────────────────────────────────────────
@@ -172,14 +178,29 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
     }
     case 'POPOUT_PANEL': {
       const { panelId, windowName, x, y, width, height } = action;
-      if (!state.panels.has(panelId)) return state;
-      return { ...state, layout: safeRemove(state.layout, panelId), placements: clonePlacements(state.placements, panelId, { type: 'popout', windowName, x, y, width, height }) };
+      if (!canPopout(state, panelId) || getPlacement(state, panelId, 'popout')) return state;
+      const from = state.placements.get(panelId);
+      const sourceGroupId = from?.type === 'floating' || from?.type === 'unpinned' ? from.sourceGroupId : undefined;
+      const returnTo = captureReturnPoint(state.layout, panelId)
+        ?? (sourceGroupId ? { type: 'tab' as const, groupId: sourceGroupId, index: Number.MAX_SAFE_INTEGER } : undefined);
+      return {
+        ...state, layout: safeRemove(state.layout, panelId), activePaneId: panelId,
+        maximizedPanelId: state.maximizedPanelId === panelId ? undefined : state.maximizedPanelId,
+        placements: clonePlacements(state.placements, panelId, { type: 'popout', windowName, x, y, width, height, ...(returnTo && { returnTo }) }),
+      };
     }
     case 'DOCK_POPOUT': {
       const { panelId, targetGroupId, position } = action;
-      if (!getPlacement(state, panelId, 'popout')) return state;
-      const t = tree(state.layout), tg = resolveGroup(t, state.layout, targetGroupId);
-      const nt = insertOrCreate(t, tg, panelId, position || 'center');
+      const pl = getPlacement(state, panelId, 'popout');
+      if (!pl || state.panels.get(panelId)?.dockable === false) return state;
+      const t = tree(state.layout);
+      // Without a target it goes back where it came from.
+      const back = !targetGroupId && pl.returnTo ? restoreAtReturnPoint(state.layout, panelId, pl.returnTo) : null;
+      if (back) return { ...state, layout: back, placements: setDocked(state.placements, back, panelId), activePaneId: panelId };
+      const tg = resolveGroup(t, state.layout, targetGroupId);
+      // The window is closing, so it must land somewhere: beside a group that takes no tabs.
+      const closed = tg?.locked || tg?.headerCollapsed;
+      const nt = insertOrCreate(t, tg, panelId, closed && (position || 'center') === 'center' ? 'right' : position || 'center');
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'SET_ACTIVE_PANEL':
@@ -190,7 +211,8 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       return withActive(state, groupId, panelId);
     }
     case 'MAXIMIZE_PANEL':
-      return state.panels.has(action.panelId) ? { ...state, maximizedPanelId: action.panelId, activePaneId: action.panelId } : state;
+      // A panel in its own window is maximized by that window.
+      return state.panels.has(action.panelId) && !getPlacement(state, action.panelId, 'popout') ? { ...state, maximizedPanelId: action.panelId, activePaneId: action.panelId } : state;
     case 'RESTORE_PANEL':
       return { ...state, maximizedPanelId: undefined };
     case 'RESIZE_SPLIT': {

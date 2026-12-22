@@ -32,6 +32,8 @@ import type {
   DockviewComponentOptions,
   IDisposable,
   DockTheme,
+  PopoutFailedEvent,
+  PopoutWindowAdapter,
 } from '@widgetstools/dock-manager-core';
 import {
   DockviewComponent,
@@ -88,6 +90,24 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
   /** Whether to show edge dock indicators. Defaults to true. */
   @Input() allowRootDock?: boolean;
 
+  /** Offer popout windows. Defaults to true. */
+  @Input() allowPopout = true;
+
+  /** Same-origin page to open popouts on. Defaults to about:blank. */
+  @Input() popoutUrl?: string;
+
+  /** Opens popout windows. Defaults to window.open; see createOpenFinPopoutAdapter. */
+  @Input() popoutAdapter?: PopoutWindowAdapter;
+
+  /** Emits when a panel's own window has opened */
+  @Output() popoutOpened = new EventEmitter<{ panelId: string; window: Window }>();
+
+  /** Emits when a panel has left its own window */
+  @Output() popoutClosed = new EventEmitter<{ panelId: string }>();
+
+  /** Emits when a popout window could not be opened, a popup blocker being the usual reason */
+  @Output() popoutFailed = new EventEmitter<PopoutFailedEvent>();
+
   /** Emits when the dock manager is initialized with the DockviewApi for programmatic control */
   @Output() ready = new EventEmitter<DockviewApi>();
 
@@ -123,6 +143,12 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
       initialState: this.initialState,
       theme: this.theme,
       allowRootDock: this.allowRootDock,
+      allowPopout: this.allowPopout,
+      popoutUrl: this.popoutUrl,
+      popoutAdapter: this.popoutAdapter,
+      onPopoutOpened: (panelId, window) => { this.popoutOpened.emit({ panelId, window }); this.cdr.markForCheck(); },
+      onPopoutClosed: (panelId) => { this.popoutClosed.emit({ panelId }); this.cdr.markForCheck(); },
+      onPopoutFailed: (event) => { this.popoutFailed.emit(event); this.cdr.markForCheck(); },
 
       createContent: (panelId: string, container: HTMLElement, api: PanelApi): IDisposable => {
         // Try widget registry first
@@ -203,6 +229,9 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
     const updates: Partial<DockviewComponentOptions> = {};
     if (changes['theme'] && !changes['theme'].firstChange) updates.theme = this.theme;
     if (changes['allowRootDock'] && !changes['allowRootDock'].firstChange) updates.allowRootDock = this.allowRootDock;
+    if (changes['allowPopout'] && !changes['allowPopout'].firstChange) updates.allowPopout = this.allowPopout;
+    if (changes['popoutUrl'] && !changes['popoutUrl'].firstChange) updates.popoutUrl = this.popoutUrl;
+    if (changes['popoutAdapter'] && !changes['popoutAdapter'].firstChange) updates.popoutAdapter = this.popoutAdapter;
     if (Object.keys(updates).length > 0) this.dock.updateOptions(updates);
   }
 

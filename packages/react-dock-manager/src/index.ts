@@ -17,6 +17,11 @@ export {
 } from '@widgetstools/dock-manager-core';
 export type { DockAction, DockviewComponentOptions, IDisposable, AddPanelOptions, FloatPanelOptions, MovePanelOptions, DockTheme, DockThemeColors, DockResourceStrings } from '@widgetstools/dock-manager-core';
 
+export { browserPopoutAdapter, createOpenFinPopoutAdapter } from '@widgetstools/dock-manager-core';
+export type {
+  PopoutPanelOptions, PopoutFailedEvent, PopoutOptions, PopoutWindowAdapter, PopoutWindowHost, PopoutWindowRequest, PopoutBounds, PopoutFailureReason, OpenFinPopoutAdapterOptions,
+} from '@widgetstools/dock-manager-core';
+
 // React wrapper
 export { DockManagerCore } from './components/dock/DockManagerCore';
 export type { DockManagerCoreProps, DockManagerCoreHandle, WidgetProps } from './components/dock/DockManagerCore';

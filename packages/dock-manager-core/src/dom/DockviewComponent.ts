@@ -3,7 +3,7 @@ import type {
   FloatingPanel, DockPosition, PreventableDockEvent, DockEdge, Placement,
 } from '../types/dock';
 import { createPreventableEvent } from '../types/dock';
-import { dockReducer, type DockAction } from '../reducer/dockReducer';
+import { dockReducer, canPopout, type DockAction } from '../reducer/dockReducer';
 import { findFirstTabGroup, findTabGroupForPanel, findTabGroupById, syncIdCounter } from '../layout/LayoutTree';
 import { checkLayoutInvariants, findLostPanels } from '../layout/layoutInvariants';
 import { PanelApi } from '../api/PanelApi';
@@ -18,6 +18,7 @@ import { TabGroupView, type TabGroupViewCallbacks } from './views/TabGroupView';
 import { SplitView } from './views/SplitView';
 import { FloatingWindowView, type FloatingWindowViewCallbacks } from './views/FloatingWindowView';
 import { UnpinnedStripView } from './views/UnpinnedStripView';
+import { PopoutController, type PopoutOptions } from './PopoutController';
 import { RenderContainerManager, moveInto } from './RenderContainerManager';
 import type { DockTheme } from '../theme/DockTheme';
 import { applyTheme, vsCodeLight, vsCodeDark } from '../theme/DockTheme';
@@ -28,7 +29,7 @@ export interface IDisposable {
   dispose(): void;
 }
 
-export interface DockviewComponentOptions {
+export interface DockviewComponentOptions extends PopoutOptions {
   initialState: DockManagerState;
   createContent: (panelId: string, container: HTMLElement, api: PanelApi) => IDisposable;
   createTab?: (panelId: string, container: HTMLElement, isActive: boolean) => IDisposable;
@@ -59,6 +60,7 @@ export class DockviewComponent {
   private unpinnedStripViews = new Map<DockEdge, UnpinnedStripView>();
   private panelApis = new Map<string, PanelApi>();
   private renderManager!: RenderContainerManager;
+  private popouts: PopoutController;
   private _api: DockviewApi | null = null;
   private maximizeOverlay: MaximizeOverlayView | null = null;
   private maximizeOverlayPanelId: string | undefined;
@@ -86,7 +88,8 @@ export class DockviewComponent {
     this.rootEl.className = 'dock-manager-root';
     this.rootEl.style.cssText = 'position:relative;width:100%;height:100%;overflow:hidden;display:flex;flex-direction:column;background:hsl(var(--dock-bg));';
     this.rootEl.tabIndex = -1;
-    this.applyThemeOption(options.theme);
+    this.applyThemeTo(this.rootEl);
+    this.applyPopoutOption();
 
     const mkDiv = (css: string) => { const d = document.createElement('div'); d.style.cssText = css; return d; };
     const stripCss = 'position:relative;display:none;';
@@ -118,6 +121,20 @@ export class DockviewComponent {
     });
 
     this.rootEl.addEventListener('mousedown', this.onActionClick);
+    this.rootEl.addEventListener('click', this.onKeyboardClick);
+
+    this.popouts = new PopoutController({
+      rootEl: this.rootEl,
+      options: () => this.options,
+      getState: () => this.state,
+      dispatch: (action, undoable) => this.dispatch(action, undoable),
+      createContent: (panelId, container) => this.getOrCreateContent(panelId, container),
+      getPanelApi: (panelId) => this.getPanelApi(panelId),
+      applyTheme: (el) => this.applyThemeTo(el),
+      undo: () => this.undo(),
+      redo: () => this.redo(),
+      togglePanelFinder: () => this.panelFinder?.toggle(),
+    });
 
     this.dragManager = new DockDragManager({
       containerElement: this.rootEl,
@@ -181,20 +198,25 @@ export class DockviewComponent {
         const tabGroupId = findTabGroupForPanel(this.state.layout, panelId);
         if (tabGroupId) this.dispatch({ type: 'SET_ACTIVE_PANEL', groupId: tabGroupId, panelId });
         this.dispatch({ type: 'SET_ACTIVE_PANE', panelId });
+        this.popouts.focus(panelId);
       },
     });
     this.render();
+    // Saved popouts wait for the host to be ready, and for React StrictMode to discard its first mount.
+    setTimeout(() => { this.popoutsStarted = true; this.popouts.reconcile(); }, 0);
   }
+
+  private popoutsStarted = false;
 
   private static readonly NON_UNDOABLE_ACTIONS = new Set([
     'SET_ACTIVE_PANEL', 'SET_ACTIVE_PANE', 'NAVIGATE', 'BRING_TO_FRONT',
-    'UPDATE_FLOATING', 'ACTIVATE_OVERFLOW_TAB', 'RESIZE_SPLIT',
+    'UPDATE_FLOATING', 'UPDATE_POPOUT', 'ACTIVATE_OVERFLOW_TAB', 'RESIZE_SPLIT',
   ]);
 
-  dispatch(action: DockAction): void {
+  dispatch(action: DockAction, undoable = true): void {
     const prevState = this.state;
     if (isDockManagerDebugEnabled()) debugLog('DOCK_ACTION', action.type, action);
-    if (!DockviewComponent.NON_UNDOABLE_ACTIONS.has(action.type)) this.historyManager.push(prevState);
+    if (undoable && !DockviewComponent.NON_UNDOABLE_ACTIONS.has(action.type)) this.historyManager.push(prevState);
     try { this.state = dockReducer(this.state, action); }
     catch (err) { console.error('[DockviewComponent] Reducer error for', action.type, err); return; }
     if (this.state !== prevState) {
@@ -255,6 +277,7 @@ export class DockviewComponent {
         () => this.undo(),
         () => this.redo(),
       );
+      this._api._setPopoutHandler(this.popouts);
       this._api._setDebugOverlayHandler((enabled) => this.setDebugOverlay(enabled));
     }
     return this._api;
@@ -267,15 +290,26 @@ export class DockviewComponent {
   }
 
   private applyThemeOption(theme?: 'light' | 'dark' | DockTheme): void {
+    this.applyThemeTo(this.rootEl, theme);
+    this.popouts.updateTheme();
+    this.dragManager.setTheme(this.resolveThemeMode(theme));
+  }
+
+  private applyThemeTo(el: HTMLElement, theme = this.options.theme): void {
     const mode = this.resolveThemeMode(theme);
-    this.rootEl.classList.toggle('dark', mode === 'dark');
-    applyTheme(this.rootEl, typeof theme === 'object' && theme !== null ? theme : mode === 'dark' ? vsCodeDark : vsCodeLight);
-    if (this.dragManager) this.dragManager.setTheme(mode);
+    el.classList.toggle('dark', mode === 'dark');
+    applyTheme(el, typeof theme === 'object' && theme !== null ? theme : mode === 'dark' ? vsCodeDark : vsCodeLight);
+  }
+
+  /** Hides the buttons by class: rebuilding them on every host render would drop keyboard focus. */
+  private applyPopoutOption(): void {
+    this.rootEl.classList.toggle('dock-popout-off', this.options.allowPopout === false);
   }
 
   updateOptions(options: Partial<DockviewComponentOptions>): void {
     Object.assign(this.options, options);
     if (options.theme !== undefined) this.applyThemeOption(options.theme);
+    this.applyPopoutOption();
     if (options.onWillDrop !== undefined) {
       this.dragManager.setOnWillDrop(options.onWillDrop
         ? (event, sourceId, targetId, position) => { options.onWillDrop?.(event, sourceId, targetId, position); }
@@ -382,6 +416,7 @@ export class DockviewComponent {
   dispose(): void {
     for (const m of [this.dragManager, this.focusManager, this.keyboardManager]) m.dispose();
     this.panelFinder?.dispose();
+    this.popouts.dispose();
     const disposeMap = (map: Map<unknown, { dispose(): void }>) => { for (const [, v] of map) v.dispose(); map.clear(); };
     for (const [, api] of this.panelApis) api._dispose();
     this.panelApis.clear();
@@ -392,9 +427,17 @@ export class DockviewComponent {
     if (this.maximizeOverlay) { this.maximizeOverlay.dispose(); this.maximizeOverlay = null; }
     this.renderManager.dispose();
     this.rootEl.removeEventListener('mousedown', this.onActionClick);
+    this.rootEl.removeEventListener('click', this.onKeyboardClick);
     this.rootEl.parentNode?.removeChild(this.rootEl);
     releaseStyles();
   }
+
+  /** Enter or Space on the popout button: a click with no mouse press before it. */
+  private onKeyboardClick = (e: MouseEvent): void => {
+    if (e.detail !== 0) return;
+    const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-action="popout"]');
+    if (btn) void this.popouts.popout({ panelId: btn.getAttribute('data-panel-id') || '' });
+  };
 
   private onActionClick = (e: MouseEvent): void => {
     if (e.button !== 0) return;
@@ -417,6 +460,7 @@ export class DockviewComponent {
         this.dispatch({ type: 'FLOAT_PANEL', panelId, x: fx, y: fy, width: fw, height: fh });
         break;
       }
+      case 'popout': void this.popouts.popout({ panelId }); break;
       case 'unpin': this.dispatch({ type: 'UNPIN_PANEL', panelId }); break;
       case 'dock-back': {
         if (this.state.panels.get(panelId)?.dockable === false) break;
@@ -449,6 +493,7 @@ export class DockviewComponent {
       this.renderLayout();
       this.renderFloatingPanels();
       this.renderUnpinnedStrips();
+      if (this.popoutsStarted) this.popouts.reconcile();
       this.renderMaximizeOverlay();
       this.propagatePanelApiState();
     } catch (err) { console.error('[DockviewComponent] Render error:', err); }
@@ -476,6 +521,9 @@ export class DockviewComponent {
     const callbacks: TabGroupViewCallbacks = {
       onClosePanel: (panelId) => { this.closePanel(panelId); },
       onFloatPanel: (panelId) => { this.dispatch({ type: 'FLOAT_PANEL', panelId, x: 200, y: 200, width: 400, height: 300 }); },
+      canPopout: (panelId) => canPopout(this.state, panelId),
+      onPopoutPanel: (panelId) => { void this.popouts.popout({ panelId }); },
+      isPopoutAllowed: (panelId) => this.popouts.isAllowed(panelId),
       onMaximizePanel: (panelId) => { this.dispatch({ type: 'MAXIMIZE_PANEL', panelId }); },
       onRestorePanel: (panelId) => { this.dispatch({ type: 'RESTORE_PANEL', panelId }); },
       onUnpinPanel: (panelId) => { this.dispatch({ type: 'UNPIN_PANEL', panelId }); },
@@ -572,6 +620,7 @@ export class DockviewComponent {
           onClosePanel: (panelId) => { this.closePanel(panelId); },
           onSetActivePane: (panelId) => { this.dispatch({ type: 'SET_ACTIVE_PANE', panelId }); },
           onDockToTarget: (panelId, targetId, position) => { this.dispatch({ type: 'DOCK_FLOATING', panelId, targetGroupId: targetId, position }); },
+          canPopout: (panelId) => canPopout(this.state, panelId),
           getDragManager: () => this.dragManager,
           createContent: (panelId, container) => this.getOrCreateContent(panelId, container),
         };

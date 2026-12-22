@@ -478,6 +478,40 @@ dock-manager *,
   opacity: 1;
 }
 
+/* The allowPopout option is false */
+.dock-popout-off button[data-action="popout"] {
+  display: none !important;
+}
+
+/* A panel in its own window */
+.dock-popout-window {
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  outline: none;
+  background: hsl(var(--dock-surface));
+}
+
+/* Drags the window in frameless desktop containers; browsers ignore it. */
+.dock-popout-titlebar {
+  cursor: default;
+  min-height: 32px;
+  -webkit-app-region: drag;
+}
+
+.dock-popout-titlebar button {
+  -webkit-app-region: no-drag;
+}
+
+.dock-popout-content {
+  flex: 1;
+  min-height: 0;
+  overflow: hidden;
+  position: relative;
+}
+
 /* Floating window titlebar buttons */
 .dock-floating-titlebar-btn {
   padding: 4px;

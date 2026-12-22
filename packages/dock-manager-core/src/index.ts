@@ -1,7 +1,7 @@
 export type {
   SplitDirection, DockPosition, DockEdge, PanelConfig, TabGroupNode, SplitNode,
   LayoutNode, FloatingPanel, PopoutPanel, UnpinnedPanel, DockManagerState,
-  PreventableDockEvent, HeaderPosition, LayoutConstraints, Placement,
+  PreventableDockEvent, HeaderPosition, LayoutConstraints, Placement, ReturnPoint,
 } from './types/dock';
 export { createPreventableEvent } from './types/dock';
 export type { DockResourceStrings } from './types/resourceStrings';
@@ -12,6 +12,13 @@ export { DockviewApi } from './api/DockviewApi';
 export type { AddPanelOptions, FloatPanelOptions, MovePanelOptions } from './api/DockviewApi';
 export { DockviewComponent } from './dom/DockviewComponent';
 export type { DockviewComponentOptions, IDisposable } from './dom/DockviewComponent';
+export type { PopoutPanelOptions, PopoutFailedEvent, PopoutOptions } from './dom/PopoutController';
+export { browserPopoutAdapter } from './dom/PopoutWindowManager';
+export type {
+  PopoutWindowAdapter, PopoutWindowHost, PopoutWindowRequest, PopoutBounds, PopoutFailureReason,
+} from './dom/PopoutWindowManager';
+export { createOpenFinPopoutAdapter } from './dom/openFinPopoutAdapter';
+export type { OpenFinPopoutAdapterOptions, OpenFinLike, OpenFinWindowLike } from './dom/openFinPopoutAdapter';
 export { PanelApi } from './api/PanelApi';
 export {
   findTabGroupForPanel, findFirstTabGroup, findTabGroupById, findAllTabGroups,

@@ -6,6 +6,7 @@ import type {
   TabGroupNode,
   LayoutNode,
   FloatingPanel,
+  PopoutPanel,
   Placement,
 } from '../types/dock';
 import type { DockAction } from '../reducer/dockReducer';
@@ -19,6 +20,7 @@ import {
   collectLayoutPanelIds,
 } from '../layout/LayoutTree';
 import { serialize, deserialize } from '../serialization/serializer';
+import type { PopoutPanelOptions } from '../dom/PopoutController';
 
 // ─── Types ────────────────────────────────────────────────────────────
 
@@ -143,6 +145,37 @@ export class DockviewApi {
   }
 
   bringToFront(panelId: string): void { this.dispatch({ type: 'BRING_TO_FRONT', panelId }); }
+
+  // ── Popout windows ─────────────────────────────────────────────
+
+  private _popoutHandler: { popout(o: PopoutPanelOptions): Promise<boolean>; getWindow(panelId: string): Window | null } | null = null;
+
+  /** @internal */
+  _setPopoutHandler(handler: DockviewApi['_popoutHandler']): void { this._popoutHandler = handler; }
+
+  /**
+   * Moves a panel to its own window. Resolves false, with the panel left where it was, if no
+   * window could be opened or the panel may not leave. Call it straight from a click or key
+   * press: browsers block windows opened at other times.
+   */
+  popoutPanel(options: PopoutPanelOptions | string): Promise<boolean> {
+    return this._popoutHandler?.popout(typeof options === 'string' ? { panelId: options } : options) ?? Promise.resolve(false);
+  }
+
+  /** Docks a popped-out panel and closes its window. Without a target it goes back where it was. */
+  dockPopoutPanel(panelId: string, targetGroupId?: string, position: DockPosition = 'center'): void {
+    this.dispatch({ type: 'DOCK_POPOUT', panelId, targetGroupId: targetGroupId ?? '', position });
+  }
+
+  getPopoutPanels(): readonly PopoutPanel[] {
+    const result: PopoutPanel[] = [];
+    for (const [panelId, p] of this.getState().placements)
+      if (p.type === 'popout') result.push({ panelId, windowName: p.windowName, x: p.x, y: p.y, width: p.width, height: p.height });
+    return result;
+  }
+
+  /** The window a panel is in, or null if it is not popped out. */
+  getPopoutWindow(panelId: string): Window | null { return this._popoutHandler?.getWindow(panelId) ?? null; }
 
   // ── Maximize/restore ───────────────────────────────────────────
 

@@ -8,7 +8,8 @@ on:
 
 jobs:
   build-and-test:
-    runs-on: ubuntu-latest
+    # ubuntu-latest is now 26.04, which this Playwright version cannot install browsers on.
+    runs-on: ubuntu-24.04
 
     steps:
       - uses: actions/checkout@v4

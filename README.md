@@ -240,7 +240,7 @@ The layout is a tree of **split nodes** and **tab group nodes**. Split nodes div
 - **Tab groups** with configurable header position (`top`, `bottom`, `left`, `right`)
 - **Floating windows** -- draggable, resizable overlays with z-index stacking
 - **Unpinned panels** -- auto-hide strips along the left, right, or bottom edge
-- **Popout windows** -- separate browser windows
+- **Popout windows** -- move a panel to its own browser or OpenFin window ([details](#popout-windows))
 - **Document host** -- restrict panels to a specific area with `documentOnly: true`
 - **Size constraints** -- `minimumWidth`, `maximumWidth`, `minimumHeight`, `maximumHeight` per panel
 
@@ -273,6 +273,7 @@ All drag interactions use **event delegation** -- mark elements with `data-tab-i
 | `allowDocking` | `boolean` | Whether other panels can dock to this one (default: `true`) |
 | `allowMaximize` | `boolean` | Whether maximize button is shown (default: `true`) |
 | `allowPinning` | `boolean` | Whether pin/unpin button is shown (default: `true`) |
+| `allowPopout` | `boolean` | Whether the panel can move to its own window (default: `true`) |
 | `minimumSize` | `number?` | Min size in pixels (both dimensions) |
 | `minimumWidth` | `number?` | Min width in pixels |
 | `maximumWidth` | `number?` | Max width in pixels |
@@ -325,6 +326,43 @@ api.setTabGroupLocked(groupId, false);  // unlock
 ```
 
 The locked state is serialized as `TabGroupNode.locked?: boolean` and round-trips through `saveToLocalStorage` / `exportToFile`.
+
+### Popout Windows
+
+The button in a panel's header, its tab's context menu, or `api.popoutPanel('chart')` moves the panel to its own window. The panel is moved, not recreated: its React or Angular state, data and subscriptions carry on. Closing the window, or its dock button, puts the panel back where it was.
+
+| Option (React prop / Angular input) | Description |
+|---|---|
+| `allowPopout` | Offer popouts at all (default `true`). Per panel: `PanelConfig.allowPopout` |
+| `popoutUrl` | Same-origin page to open popouts on (default `about:blank`) |
+| `popoutAdapter` | Opens the windows (default `window.open`) |
+| `onPopoutOpened`, `onPopoutClosed`, `onPopoutFailed` | Angular: `(popoutOpened)`, `(popoutClosed)`, `(popoutFailed)` |
+
+Things to know:
+
+- **Popup blockers.** Browsers only open windows from a click or key press, so call `popoutPanel` directly from one. If a window is blocked, the panel stays where it was and `onPopoutFailed` is called. Popouts in a saved layout open when it loads; if they are blocked, those panels float instead.
+- **Your code still runs in the main page**, so closing or leaving it closes its popouts. Use `element.ownerDocument` rather than the global `document` for code that must work in a popout. Menus and dialogs that a library attaches to `document.body` open in the main window unless you give it a container inside the panel.
+- **Styles** are copied from the main page and kept up to date, including those added later. CSS variables set on elements between `<html>` and the dock manager are not inherited; set them on `:root`.
+- **Iframes reload** when they move between windows. Browsers offer no way around it.
+- Each window holds one panel, and panels cannot be dragged between windows.
+
+#### OpenFin
+
+```ts
+import { createOpenFinPopoutAdapter } from '@widgetstools/react-dock-manager';
+
+const popoutAdapter = 'fin' in window
+  ? createOpenFinPopoutAdapter({ windowOptions: { frame: false } }) // any OpenFin window options
+  : undefined; // window.open in a browser
+
+<DockManagerCore popoutAdapter={popoutAdapter} popoutUrl="/popout.html" /* ... */ />
+```
+
+Windows are created with `fin.Window.create`, so they need no click and saved popouts reopen by themselves. With `frame: false` the panel's title bar drags the window. `popoutUrl` can be an empty HTML page of your own site; it must be same-origin with the dock manager.
+
+> The OpenFin adapter is written against OpenFin's documented API and tested with a stand-in for `fin`, not yet in an OpenFin runtime.
+
+For another desktop container, implement `PopoutWindowAdapter`: return `{ window, close }` for a same-origin window.
 
 ### Watermark (Empty Group Placeholder)
 
@@ -469,6 +507,15 @@ High-level programmatic API. Wraps the reducer with validated, documented method
 | `updateFloatingPanel(id, updates)` | Update floating position/size |
 | `bringToFront(id)` | Assign highest z-index |
 | `dockAllFloating()` | Dock all floating panels back |
+
+#### Popout Operations
+
+| Method | Description |
+|--------|-------------|
+| `popoutPanel(options)` | Move a panel to its own window. Takes a panel id or `{ panelId, x?, y?, width?, height? }`; resolves `false` if no window could be opened |
+| `dockPopoutPanel(id, targetGroupId?, position?)` | Dock it again; without a target, where it was before |
+| `getPopoutPanels()` | List popped-out panels |
+| `getPopoutWindow(id)` | The panel's `Window`, or `null` |
 
 #### Maximize / Restore
 
@@ -706,7 +753,7 @@ Every registered panel has exactly one entry in the `placements` map:
 | `docked` | `groupId` | Panel is in a tab group in the layout tree |
 | `floating` | `x, y, width, height, zIndex` | Panel is in a draggable floating window |
 | `unpinned` | `edge, size` | Panel is collapsed to an auto-hide strip |
-| `popout` | `windowName, x, y, width, height` | Panel is in a separate browser window |
+| `popout` | `windowName, x, y, width, height, returnTo?` | Panel is in its own window; `returnTo` is where it docks again |
 
 ### Layout Tree Nodes
 

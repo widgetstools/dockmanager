@@ -3,6 +3,7 @@ export interface DockResourceStrings {
   closeOthers: string;
   closeAll: string;
   float: string;
+  popout: string;
   pin: string;
   unpin: string;
   maximize: string;
@@ -17,6 +18,7 @@ export const defaultResourceStrings: DockResourceStrings = {
   closeOthers: 'Close Others',
   closeAll: 'Close All',
   float: 'Float',
+  popout: 'Open in New Window',
   pin: 'Pin',
   unpin: 'Unpin',
   maximize: 'Maximize',
