@@ -388,6 +388,14 @@ Without a `createWatermark` callback, a minimal built-in placeholder is used.
 
 When the tab strip is narrower than the sum of its tabs, a ▾ chevron appears on the right edge of the header. Clicking it opens a dropdown listing the hidden tabs; selecting one activates the tab and scrolls it into view. The menu is portaled to `document.body` and inherits the dock's theme.
 
+### Header Icons
+
+Pane header icons, including your own `right` header actions, stay out of sight until the header is hovered or has keyboard focus. They then show faintly, and in full under the pointer. Touch screens always show them. To keep them in view, set a CSS variable:
+
+```css
+.dock-manager-root { --dock-header-icons-idle-opacity: 1; }
+```
+
 ### Hidden Headers
 
 Hover a group's header and click the ⌃ button to hide it (and its tab strip). Hover the top edge of the panel and click to bring it back.
