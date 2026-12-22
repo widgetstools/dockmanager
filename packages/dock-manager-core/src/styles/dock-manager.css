@@ -314,6 +314,25 @@ dock-manager *,
   opacity: 0.9;
 }
 
+/* Pane header icons keep out of sight until the header is pointed at, then
+   show faintly, and the one under the pointer in full. An app can keep them in
+   view with --dock-header-icons-idle-opacity: 1 */
+.dock-header-actions {
+  opacity: var(--dock-header-icons-idle-opacity, 0);
+  transition: opacity 0.15s;
+}
+
+.dock-header-actions :is(button, a, [role="button"]) {
+  opacity: 0.35;
+  transition: opacity 0.15s;
+}
+
+.dock-panel-header:hover > .dock-header-actions,
+.dock-panel-header:has(:focus-visible) > .dock-header-actions,
+.dock-header-actions :is(button, a, [role="button"]):is(:hover, :focus-visible) {
+  opacity: 1;
+}
+
 .dock-header-collapse-pill {
   position: absolute;
   top: 50%;
@@ -322,11 +341,11 @@ dock-manager *,
   width: 22px;
   height: 22px;
   border-radius: 4px;
-  border: 1px solid hsl(var(--dock-text) / 0.25);
-  background: hsl(var(--dock-surface) / 0.85);
-  color: hsl(var(--dock-text) / 0.9);
+  border: none;
+  background: none;
+  color: hsl(var(--dock-text));
   cursor: pointer;
-  opacity: 0;
+  opacity: calc(0.35 * var(--dock-header-icons-idle-opacity, 0));
   transition: opacity 0.15s, background-color 0.15s, color 0.15s, border-color 0.15s;
   padding: 0;
   z-index: 2;
@@ -336,14 +355,24 @@ dock-manager *,
 }
 
 .dock-panel-header:hover .dock-header-collapse-pill,
-.dock-header-collapse-pill:focus-visible {
+.dock-panel-header:has(:focus-visible) .dock-header-collapse-pill {
+  opacity: 0.35;
+}
+
+.dock-panel-header .dock-header-collapse-pill:is(:hover, :focus-visible) {
   opacity: 1;
 }
 
-.dock-header-collapse-pill:hover {
-  background: hsl(var(--dock-text) / 0.15);
-  color: hsl(var(--dock-text));
-  border-color: hsl(var(--dock-text) / 0.5);
+/* Touch screens cannot point, so there the icons stay in view */
+@media (hover: none) {
+  .dock-header-actions {
+    opacity: 1;
+  }
+
+  .dock-header-actions :is(button, a, [role="button"]),
+  .dock-panel-header .dock-header-collapse-pill {
+    opacity: 0.6;
+  }
 }
 
 /* Among tabs the pill keeps a place of its own, so it never covers one */

@@ -6,6 +6,9 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Changed
+- **Quieter pane headers** — the header icons, and an app's own `right` header actions, show only while the header is hovered or has keyboard focus: faint, and in full under the pointer. Touch screens always show them. Set the CSS variable `--dock-header-icons-idle-opacity: 1` to keep them in view
+
 ## [1.2.0] - 2026-12-22
 
 ### Added

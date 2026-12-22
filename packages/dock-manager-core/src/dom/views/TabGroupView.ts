@@ -111,7 +111,7 @@ export class TabGroupView {
       this.bottomTabStripEl = this.createBottomTabStrip();
       this.element.appendChild(this.bottomTabStripEl);
     }
-    this.actionButtonsEl = el('div', undefined, 'display:flex;align-items:center;gap:0;flex-shrink:0;margin-left:8px;');
+    this.actionButtonsEl = el('div', 'dock-header-actions', 'display:flex;align-items:center;gap:0;flex-shrink:0;margin-left:8px;');
     this.buildHeader();
     this.updateHeaderCollapse();
     if (node.headerCollapsed) { this.headerCollapsed = true; this.applyHeaderCollapsed(); }
@@ -270,7 +270,7 @@ export class TabGroupView {
 
   private createHeaderActionSlot(slot: 'prefix' | 'left' | 'right', margin: 'right' | 'left'): HTMLDivElement | null {
     if (!this.callbacks.createHeaderActions) return null;
-    const s = el('div', undefined, `display:flex;align-items:center;margin-${margin}:4px;flex-shrink:0;`);
+    const s = el('div', slot === 'right' ? 'dock-header-actions' : undefined, `display:flex;align-items:center;margin-${margin}:4px;flex-shrink:0;`);
     (this as any)[`${slot}SlotEl`] = s;
     (this as any)[`${slot}SlotDisposable`] = this.callbacks.createHeaderActions(slot, this.node.id, s);
     return s;
