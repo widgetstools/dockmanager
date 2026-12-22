@@ -129,4 +129,22 @@ test.describe('Popout windows', () => {
     await expect(win.locator('.dock-popout-window')).toBeVisible();
     await expect(page.locator('.dock-floating-window')).toHaveCount(0);
   });
+
+  test('demo toolbar pops the active panel out, docks it again, and reports a blocked popup', async ({ page }) => {
+    const tab = page.locator('[role="tab"][data-tab-id="doc1"]');
+    await tab.click();
+    const button = page.locator('button[title="Open active panel in new window"]');
+    const [win] = await Promise.all([page.waitForEvent('popup'), button.click()]);
+    await expect(win.locator('textarea')).toBeVisible();
+    await expect(tab).toHaveCount(0);
+    const closed = win.waitForEvent('close');
+    await page.locator('button[title="Dock all popouts"]').click();
+    await closed;
+    await expect(tab).toHaveCount(1);
+
+    await page.evaluate(() => { window.open = () => null; });
+    await button.click();
+    await expect(page.getByText('Popup blocked')).toBeVisible();
+    await expect(tab).toHaveCount(1);
+  });
 });

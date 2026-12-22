@@ -7,6 +7,7 @@ import type {
   IDisposable,
   DockTheme,
   DockviewApi,
+  PopoutFailedEvent,
 } from '@widgetstools/dock-manager-core';
 import {
   themes,
@@ -40,7 +41,7 @@ import {
   faAnchor, faBan, faBug, faTableColumns,
   faKeyboard, faSun, faMoon, faXmark, faPlay, faFile,
   faFolderTree, faTerminal, faTriangleExclamation, faScroll,
-  faList, faMagnifyingGlass, faCircleInfo,
+  faList, faMagnifyingGlass, faCircleInfo, faArrowUpRightFromSquare, faWindowRestore,
 } from '@fortawesome/free-solid-svg-icons';
 
 /** Render a Font Awesome icon to an HTML string for DOM manipulation */
@@ -127,6 +128,8 @@ const UNSAVED_PANELS = new Set(['doc1', 'doc2']);
           <div class="demo-btn-group">
             <div class="sep"></div>
             <button class="tb" title="Dock all floating" (click)="api?.dockAllFloating(); showToast('Docked all')"><fa-icon [icon]="icons.anchor" size="sm" /></button>
+            <button class="tb" title="Open active panel in new window" (click)="popoutActive()"><fa-icon [icon]="icons.popout" size="sm" /></button>
+            <button class="tb" title="Dock all popouts" (click)="dockPopouts()"><fa-icon [icon]="icons.dockPopouts" size="sm" /></button>
             <button class="tb" title="Toggle disabled" (click)="toggleDisabled()"><fa-icon [icon]="icons.ban" size="sm" /></button>
             <button class="tb-labelled" [class.tb-active]="debugMode" title="Debug" (click)="toggleDebug()">
               <fa-icon [icon]="icons.bug" size="xs" /><span>Debug</span>
@@ -170,7 +173,8 @@ const UNSAVED_PANELS = new Set(['doc1', 'doc2']);
           [allowRootDock]="allowRootDock"
           (ready)="onReady($event)"
           (stateChange)="onStateChange($event)"
-          (willClose)="onWillClose($event)">
+          (willClose)="onWillClose($event)"
+          (popoutFailed)="onPopoutFailed($event)">
         </dock-manager-core>
 
         @if (toast) { <div class="demo-toast">{{ toast }}</div> }
@@ -257,7 +261,7 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     plus: faPlus, chevronLeft: faChevronLeft, chevronRight: faChevronRight,
     anchor: faAnchor, ban: faBan, bug: faBug, tableColumns: faTableColumns,
     keyboard: faKeyboard, sun: faSun, moon: faMoon, xmark: faXmark,
-    circleInfo: faCircleInfo,
+    circleInfo: faCircleInfo, popout: faArrowUpRightFromSquare, dockPopouts: faWindowRestore,
   };
 
   initialState: DockManagerState = structuredClone(defaultState);
@@ -419,6 +423,23 @@ export class AppComponent implements OnDestroy, AfterViewInit {
     });
     this.api.floatPanel({ panelId: id, x: 200, y: 150, width: 360, height: 240 });
     this.showToast('Opened dialog');
+  }
+
+  /** Browsers only open windows from a click, so popoutPanel is called straight from the handler. */
+  async popoutActive(): Promise<void> {
+    const panelId = this.api?.state.activePaneId;
+    if (!this.api || !panelId) { this.showToast('No active panel'); return; }
+    if (await this.api.popoutPanel(panelId)) this.showToast('Opened in a new window');
+  }
+
+  dockPopouts(): void {
+    const popouts = this.api?.getPopoutPanels() ?? [];
+    for (const { panelId } of popouts) this.api?.dockPopoutPanel(panelId);
+    this.showToast(popouts.length ? 'Docked all popouts' : 'No popouts open');
+  }
+
+  onPopoutFailed(event: PopoutFailedEvent): void {
+    this.showToast(event.reason === 'blocked' ? 'Popup blocked: allow popups for this site' : `Could not open window (${event.reason})`);
   }
 
   toggleDisabled(): void {

@@ -17,7 +17,7 @@ import { widgetRegistry } from './widgets';
 import { ThemeProvider, buildTradingTheme } from './context/ThemeContext';
 import {
   Undo2, Redo2, Save, FolderOpen, RotateCcw,
-  Keyboard, X,
+  Keyboard, X, ExternalLink, PanelsTopLeft,
 } from 'lucide-react';
 
 // Register AG Grid Enterprise modules globally
@@ -35,6 +35,7 @@ const RESOURCE_STRINGS_JA: Partial<DockResourceStrings> = {
   maximize: '\u6700\u5927\u5316',
   restore: '\u5FA9\u5143',
   dock: '\u30C9\u30C3\u30AF',
+  popout: '\u65B0\u3057\u3044\u30A6\u30A3\u30F3\u30C9\u30A6\u3067\u958B\u304F',
 };
 
 const KEYBOARD_SHORTCUTS = [
@@ -117,6 +118,7 @@ export default function App() {
   const [locale, setLocale] = useState<'en' | 'ja'>('en');
   const [showShortcuts, setShowShortcuts] = useState(false);
   const [api, setApi] = useState<DockviewApi | null>(null);
+  const [popoutBlocked, setPopoutBlocked] = useState(false);
   const latestStateRef = useRef<DockManagerState>(defaultLayout);
   const dropdownRef = useRef<HTMLDivElement>(null);
 
@@ -173,6 +175,19 @@ export default function App() {
             clearLocalStorage();
             api?.loadState(defaultLayout);
           }} />
+          <Sep />
+
+          {/* Popout windows */}
+          <TbBtn icon={<ExternalLink size={12} />} title="Open active panel in new window" onClick={() => {
+            const panelId = api?.state.activePaneId;
+            if (panelId) void api.popoutPanel(panelId);
+          }} />
+          <TbBtn icon={<PanelsTopLeft size={12} />} title="Dock all popouts" onClick={() => {
+            for (const { panelId } of api?.getPopoutPanels() ?? []) api?.dockPopoutPanel(panelId);
+          }} />
+          {popoutBlocked && (
+            <span role="status" style={{ fontSize: 10, color: tradingTheme.colors.warning, whiteSpace: 'nowrap' }}>Popup blocked: allow popups for this site</span>
+          )}
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
@@ -260,6 +275,8 @@ export default function App() {
           widgets={widgetRegistry}
           onReady={setApi}
           onStateChange={state => { latestStateRef.current = state; }}
+          onPopoutOpened={() => setPopoutBlocked(false)}
+          onPopoutFailed={() => setPopoutBlocked(true)}
           theme={currentTheme}
           resourceStrings={resourceStrings}
           className="h-full w-full"
