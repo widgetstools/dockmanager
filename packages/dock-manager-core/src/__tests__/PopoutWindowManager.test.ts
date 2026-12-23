@@ -83,6 +83,13 @@ describe('PopoutWindowManager', () => {
     expect(onClosed).not.toHaveBeenCalled();
   });
 
+  it('takes the content out of a window as it unloads, before the browser removes its listeners', () => {
+    const handle = handleOf(open());
+    win.addEventListener.mock.calls.find(([type]) => type === 'pagehide')![1]();
+    expect(handle.container.ownerDocument).toBe(document);
+    expect(win.document.body.contains(handle.container)).toBe(false);
+  });
+
   it('closes its windows when the page goes away, without reporting a close', () => {
     const onClosed = vi.fn();
     open({ onClosed });

@@ -14,6 +14,7 @@ This project follows [Semantic Versioning](https://semver.org/).
 - **The drop markers, the drop preview and the drag ghost use the colours of the theme**; before, they were a fixed blue and grey
 
 ### Fixed
+- A panel stopped answering clicks and keys after its popout window was closed with the window's own close button, or reloaded
 - The left and right arrow keys along a tab strip moved the focus but did not show the tab
 - The arrows in the outer drop markers were off-centre once a dragged tab had left its strip
 - `fix-dts-default-cjs-exports`, a build tool, was installed with the React package, and Rollup with it
