@@ -2,6 +2,7 @@
 import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest';
 import { DockviewComponent } from '../dom/DockviewComponent';
 import type { DockManagerState } from '../types/dock';
+import { fakeWindow, flush } from './popoutTestUtils';
 
 globalThis.ResizeObserver ??= class { observe() {} unobserve() {} disconnect() {} } as unknown as typeof ResizeObserver;
 
@@ -24,7 +25,7 @@ describe('keyboardShortcuts', () => {
   const press = (init: KeyboardEventInit, on = tab('a')) => { const e = new KeyboardEvent('keydown', { bubbles: true, cancelable: true, ...init }); on.dispatchEvent(e); return e.defaultPrevented; };
   const open = (keyboardShortcuts?: boolean) => { dock = new DockviewComponent(el, { initialState: start(), createContent: () => ({ dispose() {} }), keyboardShortcuts }); };
   beforeEach(() => { el = document.body.appendChild(document.createElement('div')); });
-  afterEach(() => { dock.dispose(); el.remove(); vi.restoreAllMocks(); });
+  afterEach(() => { dock.dispose(); el.remove(); vi.restoreAllMocks(); vi.unstubAllGlobals(); });
 
   it('false leaves every one of them to the app', () => {
     open(false);
@@ -40,6 +41,19 @@ describe('keyboardShortcuts', () => {
     expect(press({ key: 'F11' })).toBe(false);
     dock.updateOptions({ keyboardShortcuts: true });
     expect(press({ key: 'F11' })).toBe(true);
+  });
+
+  it('reaches the windows of popped-out panels', async () => {
+    vi.stubGlobal('CSS', { escape: (s: string) => s }); // not in jsdom
+    const win = fakeWindow();
+    vi.spyOn(window, 'open').mockReturnValue(win as unknown as Window);
+    open(false);
+    await flush();
+    expect(await dock.api.popoutPanel('a')).toBeTruthy();
+    const inside = win.document.querySelector<HTMLElement>('.dock-popout-window')!;
+    expect(KEYS.filter((k) => press(k, inside))).toEqual([]);
+    dock.updateOptions({ keyboardShortcuts: true });
+    expect(press({ key: 'z', ctrlKey: true }, inside)).toBe(true);
   });
 
   it.each([true, false])('the arrows along a tab strip show the tab they come to, and stay on it (%s)', (on) => {
