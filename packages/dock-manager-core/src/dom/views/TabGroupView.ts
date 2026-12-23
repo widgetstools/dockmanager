@@ -3,6 +3,7 @@ import type { DockResourceStrings } from '../../types/resourceStrings';
 import { defaultResourceStrings } from '../../types/resourceStrings';
 import { setLabel } from '../labels';
 import { TabOverflowObserver, type TabOverflowState } from '../TabOverflowObserver';
+import { copyTheme } from '../../theme/DockTheme';
 import { iconClose, iconMaximize, iconRestore, iconFloat, iconPopout, iconUnpin } from '../icons';
 import { MutableDisposable } from '../../utils/lifecycle';
 
@@ -393,8 +394,7 @@ export class TabGroupView {
   /** Menus open in the document body, outside the element that carries the theme's colours. */
   private applyThemeToMenu(menu: HTMLElement): void {
     if (this.element.closest('.dark')) menu.classList.add('dark');
-    const root = this.element.closest<HTMLElement>('.dock-manager-root');
-    for (const name of Array.from(root?.style ?? [])) if (name.startsWith('--dock-')) menu.style.setProperty(name, root!.style.getPropertyValue(name));
+    copyTheme(this.element.closest<HTMLElement>('.dock-manager-root'), menu);
   }
 
   private hideTabContextMenu(): void {

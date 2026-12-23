@@ -305,6 +305,8 @@ All shortcuts are platform-aware (Ctrl on Windows/Linux, Cmd on macOS). Shortcut
 | `F11` | Toggle maximize |
 | `Escape` | Restore maximized panel / dock floating panel |
 
+Set `keyboardShortcuts={false}` (Angular: `[keyboardShortcuts]="false"`) to leave all of these to your app, in popout windows too. The left and right arrows along a tab strip still work.
+
 ### Context Menus
 
 Right-click on any tab to access operations: close, float, maximize, pin/unpin, and more. The context menu is fully styled using CSS custom properties and automatically tracks the dock's light/dark theme (the `.dark` class is propagated onto the portaled menu so CSS variables resolve correctly).
@@ -547,6 +549,9 @@ High-level programmatic API. Wraps the reducer with validated, documented method
 |--------|-------------|
 | `unpinPanel(id)` | Collapse panel to auto-hide strip |
 | `pinPanel(id)` | Restore unpinned panel to layout |
+| `pinToSide(id, edge, size?)` | Pin a panel to a side of the dock. `size`: width or height in pixels of a side that is new (default 200) |
+
+A **pinned side** stays open at its edge, one tab group a side. `unpinPanel` on any of its panels (or their unpin button) folds the whole side to its strip, and `pinPanel` opens it again at the size it had, with that panel in front. A panel dragged into the side joins it, and one dragged out leaves it. Panels added without a target go beside a pinned side, never into it.
 
 #### Navigation
 
@@ -768,7 +773,7 @@ Every registered panel has exactly one entry in the `placements` map:
 |----------------|--------|-------------|
 | `docked` | `groupId` | Panel is in a tab group in the layout tree |
 | `floating` | `x, y, width, height, zIndex` | Panel is in a draggable floating window |
-| `unpinned` | `edge, size` | Panel is collapsed to an auto-hide strip |
+| `unpinned` | `edge, size, side?` | Panel is collapsed to an auto-hide strip; `side`: as part of a folded pinned side |
 | `popout` | `windowName, x, y, width, height, returnTo?` | Panel is in its own window; `returnTo` is where it docks again |
 
 ### Layout Tree Nodes
@@ -781,6 +786,7 @@ Every registered panel has exactly one entry in the `placements` map:
 | `panels` | `string[]` | Ordered panel IDs |
 | `activePanel` | `string` | Currently visible tab |
 | `headerPosition` | `HeaderPosition?` | Tab bar position (`top`/`bottom`/`left`/`right`) |
+| `side` | `DockEdge?` | The group is pinned to this side — see [Pin / Unpin](#pin--unpin) |
 | `locked` | `boolean?` | When `true`, the group is frozen — see [Locked Tab Groups](#locked-tab-groups) |
 
 **SplitNode** (branch):
@@ -809,7 +815,8 @@ All state mutations go through the reducer. Use `DockviewApi` for a typed wrappe
 | `UPDATE_FLOATING` | Update floating panel position/size |
 | `BRING_TO_FRONT` | Assign highest z-index to a floating panel |
 | `UNPIN_PANEL` | Collapse a panel to an auto-hide strip |
-| `PIN_PANEL` | Restore an unpinned panel to the layout |
+| `PIN_PANEL` | Restore an unpinned panel to the layout, or open its folded pinned side |
+| `PIN_TO_SIDE` | Pin a panel to a side that stays open |
 | `POPOUT_PANEL` | Move a panel to a separate browser window |
 | `DOCK_POPOUT` | Return a popout panel to the layout |
 | `UPDATE_POPOUT` | Update popout window position/size |

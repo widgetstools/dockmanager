@@ -3,7 +3,7 @@ import type {
   HeaderPosition, LayoutNode, TabGroupNode, Placement,
 } from '../types/dock';
 import {
-  LayoutTree, findTabGroupForPanel, findFirstTabGroup, collectAllPanelsOrdered,
+  LayoutTree, findTabGroupForPanel, collectAllPanelsOrdered,
   findNextPanel, findPreviousPanel, detectPanelEdge, insertAtEdge, genId,
   captureReturnPoint, restoreAtReturnPoint,
 } from '../layout/LayoutTree';
@@ -15,8 +15,11 @@ export type DockAction =
   | { type: 'FLOAT_PANEL'; panelId: string; x: number; y: number; width: number; height: number }
   | { type: 'DOCK_FLOATING'; panelId: string; targetGroupId: string; position: DockPosition }
   | { type: 'UPDATE_FLOATING'; panelId: string; x?: number; y?: number; width?: number; height?: number }
-  | { type: 'UNPIN_PANEL'; panelId: string }
-  | { type: 'PIN_PANEL'; panelId: string }
+  /** On a pinned side it folds the whole side, whose width or height is `size`. */
+  | { type: 'UNPIN_PANEL'; panelId: string; size?: number }
+  /** On a folded side it opens the whole side. `room`: the layout's width or height, to give the side its size in pixels back. */
+  | { type: 'PIN_PANEL'; panelId: string; room?: number }
+  | { type: 'PIN_TO_SIDE'; panelId: string; edge: DockEdge; size?: number; room?: number }
   | { type: 'POPOUT_PANEL'; panelId: string; windowName: string; x: number; y: number; width: number; height: number }
   | { type: 'DOCK_POPOUT'; panelId: string; targetGroupId: string; position: DockPosition }
   | { type: 'SET_ACTIVE_PANEL'; groupId: string; panelId: string }
@@ -42,10 +45,15 @@ const tree = (layout: LayoutNode) => new LayoutTree(layout);
 const safeRemove = (layout: LayoutNode, id: string) => tree(layout).removePanel(id).root;
 const newRoot = (panelId: string): LayoutNode => ({ type: 'tabgroup', id: genId(), panels: [panelId], activePanel: panelId });
 
+/** The first group that is not a pinned side: where a panel goes when no group is named. */
+function mainGroup(layout: LayoutNode): TabGroupNode | undefined {
+  return tree(layout).allGroups().find(g => !g.side);
+}
+
 function pickActive(removedId: string, currentId: string, layout: LayoutNode, placements: Map<string, Placement>): string {
   if (currentId !== removedId) return currentId;
-  const lp = collectAllPanelsOrdered(layout);
-  if (lp.length > 0) return lp[0];
+  const first = mainGroup(layout)?.panels[0] ?? collectAllPanelsOrdered(layout)[0];
+  if (first) return first;
   for (const [pid, p] of placements) { if (p.type === 'floating') return pid; }
   return '';
 }
@@ -56,17 +64,61 @@ function clonePlacements(p: Map<string, Placement>, id: string, val: Placement):
 
 function resolveGroup(t: LayoutTree, layout: LayoutNode, groupId?: string | null): TabGroupNode | null {
   if (groupId) { const g = t.findGroup(groupId); if (g) return g; }
-  const fid = findFirstTabGroup(layout);
-  return fid ? t.findGroup(fid) : null;
+  return mainGroup(layout) ?? t.allGroups()[0] ?? null;
 }
 
-function insertOrCreate(t: LayoutTree, target: TabGroupNode | null, panelId: string, pos: DockPosition = 'center'): LayoutTree {
+const UNPINNED_SIZE = 200;
+const INWARD = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' } as const;
+
+/** `named`: the caller asked for this group. One it did not ask for, that is a pinned side, is left as it is: the panel goes beside it. */
+function insertOrCreate(t: LayoutTree, target: TabGroupNode | null, panelId: string, pos: DockPosition = 'center', named = false): LayoutTree {
+  if (target?.side && !named && pos === 'center') pos = INWARD[target.side];
   return target ? t.insertPanel(target, panelId, pos) : new LayoutTree(newRoot(panelId));
 }
 
 function setDocked(placements: Map<string, Placement>, root: LayoutNode, panelId: string): Map<string, Placement> {
   const grp = tree(root).groupForPanel(panelId);
   return clonePlacements(placements, panelId, { type: 'docked', groupId: grp?.id || '' });
+}
+
+/** The folded side of an unpinned panel, open again with that panel in front. */
+function openSide(state: DockManagerState, panelId: string, room?: number): DockManagerState {
+  const at = getPlacement(state, panelId, 'unpinned');
+  if (!at) return state;
+  const { edge } = at, folded: string[] = [];
+  let id = at.sourceGroupId;
+  for (const [pid, p] of state.placements) if (p.type === 'unpinned' && p.side && p.edge === edge) { folded.push(pid); id ??= p.sourceGroupId; }
+  let t = tree(state.layout);
+  let group = t.allGroups().find(g => g.side === edge);
+  if (group?.locked) return state;
+  if (!group) {
+    // Never so thin that it cannot be used, nor so wide that it hides the rest.
+    const share = room ? Math.max(10, Math.min(60, (at.size / room) * 100)) : 20;
+    t = tree(insertAtEdge(state.layout, panelId, edge, share));
+    group = { ...t.groupForPanel(panelId)!, panels: [] };
+    // Its own id again, which panels that left it know it by.
+    if (!id || t.findGroup(id)) id = group.id;
+    t = t.updateGroup(group.id, { id, side: edge });
+    group = { ...group, id };
+  }
+  // A hidden header comes back, to show which panels are here.
+  t = t.updateGroup(group.id, { panels: [...group.panels, ...folded], activePanel: panelId, headerCollapsed: undefined });
+  const placements = new Map(state.placements);
+  for (const pid of folded) placements.set(pid, { type: 'docked', groupId: group.id });
+  return { ...state, layout: t.root, placements, activePaneId: panelId };
+}
+
+/** A pinned side folded to its strip, every panel of it. shortcut: its header position is not kept, store it in the placement if apps miss it. */
+function foldSide(state: DockManagerState, group: TabGroupNode, size: number): DockManagerState {
+  const placements = new Map(state.placements);
+  let layout = state.layout;
+  for (const id of group.panels) {
+    layout = safeRemove(layout, id);
+    placements.delete(id); // set again last, so that the strip has them in the order of the tabs
+    placements.set(id, { type: 'unpinned', edge: group.side!, size, sourceGroupId: group.id, side: true });
+  }
+  const gone = group.panels.includes(state.activePaneId);
+  return { ...state, layout, placements, activePaneId: gone ? pickActive(state.activePaneId, state.activePaneId, layout, placements) : state.activePaneId };
 }
 
 function withActive(state: DockManagerState, groupId: string, panelId: string): DockManagerState {
@@ -115,7 +167,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (state.panels.has(panelId)) return state;
       const panels = new Map(state.panels); panels.set(panelId, config);
       const t = tree(state.layout), resolved = resolveGroup(t, state.layout, target);
-      const nt = insertOrCreate(t, resolved, panelId, position);
+      const nt = insertOrCreate(t, resolved, panelId, position, resolved?.id === target);
       return { ...state, panels, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'CLOSE_PANEL': {
@@ -160,7 +212,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       if (!tg && pl.sourceGroupId) tg = t.findGroup(pl.sourceGroupId);
       if (!tg) tg = resolveGroup(t, state.layout);
       // Docking back with no group named must work, so it goes beside a group that is closed.
-      const nt = insertOrCreate(t, tg, panelId, tg && isClosedToDrops(state, tg) ? 'right' : position || 'center');
+      const nt = insertOrCreate(t, tg, panelId, tg && isClosedToDrops(state, tg) ? 'right' : position || 'center', tg?.id === targetGroupId || tg?.id === pl.sourceGroupId);
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'UPDATE_FLOATING': {
@@ -169,21 +221,35 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       return bumpZ(state, panelId, { ...u, type: 'floating' });
     }
     case 'UNPIN_PANEL': {
-      const { panelId } = action;
+      const { panelId, size = UNPINNED_SIZE } = action;
       if (!state.panels.has(panelId)) return state;
       const t = tree(state.layout), sg = t.groupForPanel(panelId);
       if (sg?.locked) return state;
+      if (sg?.side) return foldSide(state, sg, size);
       const edge = detectPanelEdge(state.layout, panelId), layout = safeRemove(state.layout, panelId);
-      const placements = clonePlacements(state.placements, panelId, { type: 'unpinned', edge, size: 200, sourceGroupId: sg?.id });
+      const placements = clonePlacements(state.placements, panelId, { type: 'unpinned', edge, size, sourceGroupId: sg?.id });
       return { ...state, layout, placements, activePaneId: pickActive(panelId, state.activePaneId, layout, placements) };
     }
     case 'PIN_PANEL': {
       const { panelId } = action;
       const pl = getPlacement(state, panelId, 'unpinned');
       if (!pl) return state;
+      if (pl.side) return openSide(state, panelId, action.room);
       const t = tree(state.layout), sg = pl.sourceGroupId ? t.findGroup(pl.sourceGroupId) : null;
       const nt = sg && !sg.locked ? t.insertPanel(sg, panelId, 'center') : new LayoutTree(insertAtEdge(state.layout, panelId, pl.edge || 'left'));
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
+    }
+    case 'PIN_TO_SIDE': {
+      const { panelId, edge, size = UNPINNED_SIZE, room } = action;
+      const from = state.placements.get(panelId), t = tree(state.layout), group = t.groupForPanel(panelId);
+      if (!from || group?.locked || (group?.side === edge)) return state;
+      if (from.type !== 'docked' && state.panels.get(panelId)?.dockable === false) return state;
+      const open = t.allGroups().find(g => g.side === edge);
+      if (open && isClosedToDrops(state, open)) return state;
+      // As if it were folded there after the rest, and then opened.
+      const placements = new Map(state.placements); placements.delete(panelId);
+      placements.set(panelId, { type: 'unpinned', edge, size, side: true });
+      return openSide({ ...state, layout: safeRemove(state.layout, panelId), placements }, panelId, room);
     }
     case 'POPOUT_PANEL': {
       const { panelId, windowName, x, y, width, height } = action;
@@ -209,7 +275,7 @@ export function dockReducer(state: DockManagerState, action: DockAction): DockMa
       const tg = resolveGroup(t, state.layout, targetGroupId);
       // The window is closing, so it must land somewhere: beside a group that takes no tabs.
       const closed = tg && (isClosedToDrops(state, tg) || tg.headerCollapsed);
-      const nt = insertOrCreate(t, tg, panelId, closed && (position || 'center') === 'center' ? 'right' : position || 'center');
+      const nt = insertOrCreate(t, tg, panelId, closed && (position || 'center') === 'center' ? 'right' : position || 'center', tg?.id === targetGroupId);
       return { ...state, layout: nt.root, placements: setDocked(state.placements, nt.root, panelId), activePaneId: panelId };
     }
     case 'SET_ACTIVE_PANEL':

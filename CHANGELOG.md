@@ -6,6 +6,18 @@ This project follows [Semantic Versioning](https://semver.org/).
 
 ## [Unreleased]
 
+### Added
+- **Pinned sides** — `api.pinToSide(id, 'left', 320)` pins a panel to a side of the dock, where it stays open with the others pinned there. The side folds to its strip and opens again as a whole, at the size it had, from the usual pin buttons, `unpinPanel()` and `pinPanel()`. New action `PIN_TO_SIDE`, and `TabGroupNode.side` in saved layouts
+- **`keyboardShortcuts` option** (React prop, Angular input) — `false` leaves the dock's shortcuts to the app, in popout windows too. It can be changed at any time
+
+### Changed
+- **The drop markers, the drop preview and the drag ghost use the colours of the theme**; before, they were a fixed blue and grey
+
+### Fixed
+- The left and right arrow keys along a tab strip moved the focus but did not show the tab
+- The arrows in the outer drop markers were off-centre once a dragged tab had left its strip
+- `fix-dts-default-cjs-exports`, a build tool, was installed with the React package, and Rollup with it
+
 ## [1.3.0] - 2026-12-22
 
 ### Changed

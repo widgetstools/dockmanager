@@ -267,6 +267,9 @@ export function restoreAtReturnPoint(root: LayoutNode, panelId: string, to: Retu
       return { ...tg, panels, activePanel: panelId, headerCollapsed: undefined };
     });
   }
+  // Its pinned side has been opened anew without it: it goes there, for a side is one group.
+  const side = to.group.side && allGroupsInner(root).find(g => g.side === to.group.side);
+  if (side) return side.locked ? null : insertInGroupInner(root, side.id, panelId);
   const group: TabGroupNode = {
     ...to.group, panels: [panelId], activePanel: panelId,
     id: findGroupInner(root, to.group.id) ? genId() : to.group.id,

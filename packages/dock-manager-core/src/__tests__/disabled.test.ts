@@ -71,7 +71,6 @@ describe('Disabled panel feature', () => {
         onFloat,
         onSelect,
         getPanelConfig: (id) => makeState().panels.get(id),
-        theme: 'light',
       });
     });
 

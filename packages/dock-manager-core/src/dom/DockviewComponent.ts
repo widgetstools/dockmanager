@@ -44,6 +44,8 @@ export interface DockviewComponentOptions extends PopoutOptions {
   theme?: 'light' | 'dark' | DockTheme;
   allowRootDock?: boolean;
   allowSplitterDock?: boolean;
+  /** The dock's shortcuts (undo, close, panel finder, dock to an edge…). False leaves those keys to the app; the arrows along a tab strip still work. Default true. */
+  keyboardShortcuts?: boolean;
   resourceStrings?: Partial<DockResourceStrings>;
   strictMode?: boolean;
 }
@@ -181,7 +183,6 @@ export class DockviewComponent {
       getPanelConfig: (panelId) => this.state.panels.get(panelId),
       canDrop: (sourceId, targetId) => canDrop(this.state, sourceId, targetId),
       allowRootDock: options.allowRootDock,
-      theme: this.resolveThemeMode(options.theme),
     });
 
     // First, so that FocusManager leaves alone the keys it handles.
@@ -192,9 +193,11 @@ export class DockviewComponent {
       onUndo: () => this.undo(),
       onRedo: () => this.redo(),
       onPanelFinder: () => this.panelFinder?.toggle(),
+      isEnabled: () => this.options.keyboardShortcuts !== false,
     });
     this.focusManager = new FocusManager({
       containerElement: this.rootEl,
+      shortcutsEnabled: () => this.options.keyboardShortcuts !== false,
       onFocusChanged: (panelId) => { if (panelId) this.dispatch({ type: 'SET_ACTIVE_PANE', panelId }); },
       onNavigate: (direction) => { this.dispatch({ type: 'NAVIGATE', direction }); },
       onCloseActivePanel: () => {
@@ -239,7 +242,33 @@ export class DockviewComponent {
     'UPDATE_FLOATING', 'UPDATE_POPOUT', 'ACTIVATE_OVERFLOW_TAB', 'RESIZE_SPLIT',
   ]);
 
+  /** The sizes in pixels that folding and opening a pinned side go by, which the state does not hold. */
+  private measured(action: DockAction): DockAction {
+    const along = (edge: DockEdge, el?: HTMLElement) => (edge === 'left' || edge === 'right' ? el?.offsetWidth : el?.offsetHeight) || undefined;
+    if (action.type === 'UNPIN_PANEL' && action.size === undefined) {
+      const group = findTabGroupById(this.state.layout, findTabGroupForPanel(this.state.layout, action.panelId) ?? '');
+      if (!group?.side) return action;
+      // By its share where it has one of the whole layout: measured, it would lose the splitter's width at each fold.
+      const { layout } = this.state, i = layout.type === 'split' ? layout.children.indexOf(group) : -1;
+      const across = layout.type === 'split' && (layout.direction === 'horizontal') === (group.side === 'left' || group.side === 'right');
+      const room = along(group.side, this.layoutContentEl);
+      const share = across && i >= 0 && room ? Math.round(layout.sizes[i] / layout.sizes.reduce((a, b) => a + b, 0) * room) : undefined;
+      return { ...action, size: share ?? along(group.side, this.tabGroupViews.get(group.id)?.element) };
+    }
+    if ((action.type === 'PIN_PANEL' || action.type === 'PIN_TO_SIDE') && action.room === undefined) {
+      const at = this.state.placements.get(action.panelId);
+      const edge = action.type === 'PIN_TO_SIDE' ? action.edge : at?.type === 'unpinned' ? at.edge : undefined;
+      const room = edge && along(edge, this.layoutContentEl);
+      if (!room) return action;
+      // The strip goes when all it held is in the side: the side then has its room too.
+      const goes = [...this.state.placements.values()].every(p => p.type !== 'unpinned' || p.edge !== edge || p.side);
+      return { ...action, room: room + (goes && along(edge, this.getStripContainer(edge)) || 0) };
+    }
+    return action;
+  }
+
   dispatch(action: DockAction, undoable = true): void {
+    action = this.measured(action);
     const prevState = this.state;
     if (isDockManagerDebugEnabled()) debugLog('DOCK_ACTION', action.type, action);
     if (undoable && !DockviewComponent.NON_UNDOABLE_ACTIONS.has(action.type)) this.historyManager.push(prevState);
@@ -318,7 +347,6 @@ export class DockviewComponent {
   private applyThemeOption(theme?: 'light' | 'dark' | DockTheme): void {
     this.applyThemeTo(this.rootEl, theme);
     this.popouts.updateTheme();
-    this.dragManager.setTheme(this.resolveThemeMode(theme));
   }
 
   private applyThemeTo(el: HTMLElement, theme = this.options.theme): void {
@@ -465,9 +493,11 @@ export class DockviewComponent {
     releaseStyles();
   }
 
-  /** Enter or Space on the popout button: a click with no mouse press before it. */
+  /** A click with no mouse press before it: Enter or Space on the popout button, or an arrow key's on the next tab. */
   private onKeyboardClick = (e: MouseEvent): void => {
     if (e.detail !== 0) return;
+    const tabId = (e.target as HTMLElement).getAttribute('data-tab-id');
+    if (tabId && !this.state.panels.get(tabId)?.disabled) this.goToPanel(tabId);
     const btn = (e.target as HTMLElement).closest<HTMLElement>('button[data-action="popout"]');
     if (btn) void this.popouts.popout({ panelId: btn.getAttribute('data-panel-id') || '' });
   };

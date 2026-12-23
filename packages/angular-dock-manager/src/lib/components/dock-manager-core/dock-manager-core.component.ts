@@ -91,6 +91,9 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
   /** Whether to show edge dock indicators. Defaults to true. */
   @Input() allowRootDock?: boolean;
 
+  /** The dock's shortcuts. False leaves those keys to the app. Defaults to true. */
+  @Input() keyboardShortcuts = true;
+
   /** Labels for buttons and menus, for translation. Missing ones stay in English. */
   @Input() resourceStrings?: Partial<DockResourceStrings>;
 
@@ -147,6 +150,7 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
       initialState: this.initialState,
       theme: this.theme,
       allowRootDock: this.allowRootDock,
+      keyboardShortcuts: this.keyboardShortcuts,
       resourceStrings: this.resourceStrings,
       allowPopout: this.allowPopout,
       popoutUrl: this.popoutUrl,
@@ -234,6 +238,7 @@ export class DockManagerCoreComponent implements AfterViewInit, OnDestroy, OnCha
     const updates: Partial<DockviewComponentOptions> = {};
     if (changes['theme'] && !changes['theme'].firstChange) updates.theme = this.theme;
     if (changes['allowRootDock'] && !changes['allowRootDock'].firstChange) updates.allowRootDock = this.allowRootDock;
+    if (changes['keyboardShortcuts'] && !changes['keyboardShortcuts'].firstChange) updates.keyboardShortcuts = this.keyboardShortcuts;
     if (changes['resourceStrings'] && !changes['resourceStrings'].firstChange) updates.resourceStrings = this.resourceStrings;
     if (changes['allowPopout'] && !changes['allowPopout'].firstChange) updates.allowPopout = this.allowPopout;
     if (changes['popoutUrl'] && !changes['popoutUrl'].firstChange) updates.popoutUrl = this.popoutUrl;

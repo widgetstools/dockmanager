@@ -50,6 +50,8 @@ export interface TabGroupNode {
   headerCollapsed?: boolean;
   /** Panels cannot be dragged out or dropped in; close buttons hidden */
   locked?: boolean;
+  /** The group is pinned to this side: it stays open there, and folds and opens as a whole. One group per side. */
+  side?: DockEdge;
 }
 
 export interface SplitNode {
@@ -66,7 +68,8 @@ export type LayoutNode = TabGroupNode | SplitNode;
 export type Placement =
   | { type: 'docked'; groupId: string }
   | { type: 'floating'; x: number; y: number; width: number; height: number; zIndex: number; sourceGroupId?: string }
-  | { type: 'unpinned'; edge: DockEdge; size: number; sourceGroupId?: string }
+  /** `side`: one of a folded pinned side, which opens again as a whole. */
+  | { type: 'unpinned'; edge: DockEdge; size: number; sourceGroupId?: string; side?: boolean }
   | { type: 'popout'; windowName: string; x: number; y: number; width: number; height: number; returnTo?: ReturnPoint };
 
 /** Where a panel was docked, precise enough to put it back when its window closes. */

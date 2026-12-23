@@ -37,7 +37,7 @@ export interface PopoutOptions {
 
 export interface PopoutControllerHost {
   rootEl: HTMLElement;
-  options: () => PopoutOptions;
+  options: () => PopoutOptions & { keyboardShortcuts?: boolean };
   strings: DockResourceStrings;
   getState: () => DockManagerState;
   dispatch: (action: DockAction, undoable?: boolean) => void;
@@ -203,6 +203,7 @@ export class PopoutController {
       containerElement: view.element, dispatch: host.dispatchFromUser, getState: host.getState,
       onUndo: host.undo, onRedo: host.redo,
       onPanelFinder: () => { window.focus(); host.togglePanelFinder(); },
+      isEnabled: () => host.options().keyboardShortcuts !== false,
     });
     host.options().onPopoutOpened?.(panelId, handle.window);
   }

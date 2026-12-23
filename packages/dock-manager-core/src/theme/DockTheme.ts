@@ -104,6 +104,13 @@ export function applyTheme(container: HTMLElement, theme: DockTheme): void {
   container.style.setProperty('--dock-scrollbar-track', 'transparent');
 }
 
+/** Gives an element that is shown in the document body, outside the dock's root, the theme of the root. */
+export function copyTheme(root: HTMLElement | null, el: HTMLElement): void {
+  if (!root) return;
+  if (root.classList.contains('dark')) el.classList.add('dark');
+  for (const name of Array.from(root.style)) if (name.startsWith('--dock-')) el.style.setProperty(name, root.style.getPropertyValue(name));
+}
+
 // ─── Theme Factory ───────────────────────────────────────────────────
 
 /** HSL color shorthand: `hue saturation% lightness%` */

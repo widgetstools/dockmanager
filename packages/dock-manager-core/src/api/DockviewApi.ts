@@ -1,5 +1,6 @@
 import type {
   DockManagerState,
+  DockEdge,
   DockPosition,
   PanelConfig,
   HeaderPosition,
@@ -212,6 +213,11 @@ export class DockviewApi {
 
   unpinPanel(panelId: string): void { this.dispatch({ type: 'UNPIN_PANEL', panelId }); }
   pinPanel(panelId: string): void { this.dispatch({ type: 'PIN_PANEL', panelId }); }
+  /**
+   * Pins a panel to a side of the dock, where it stays open with the others pinned there. `size`: the width or height
+   * in pixels of a side that is new. `unpinPanel` on any of its panels folds the side, and `pinPanel` opens it again.
+   */
+  pinToSide(panelId: string, edge: DockEdge, size?: number): void { this.dispatch({ type: 'PIN_TO_SIDE', panelId, edge, ...(size !== undefined && { size }) }); }
 
   // ── State management ───────────────────────────────────────────
 
