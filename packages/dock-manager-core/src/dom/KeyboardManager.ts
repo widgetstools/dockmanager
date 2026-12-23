@@ -9,6 +9,8 @@ export interface KeyboardManagerOptions {
   onUndo?: () => void;
   onRedo?: () => void;
   onPanelFinder?: () => void;
+  /** The `keyboardShortcuts` option, read at each key. Absent: on. */
+  isEnabled?: () => boolean;
 }
 
 function isTextInput(target: EventTarget | null): boolean {
@@ -63,7 +65,7 @@ export class KeyboardManager {
   }
 
   private onKeyDown = (e: KeyboardEvent): void => {
-    if (e.defaultPrevented || isTextInput(e.target)) return;
+    if (e.defaultPrevented || isTextInput(e.target) || this.options.isEnabled?.() === false) return;
     const mod = isModKey(e);
     const state = this.options.getState();
 

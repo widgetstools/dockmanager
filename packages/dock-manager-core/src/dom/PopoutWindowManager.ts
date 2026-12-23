@@ -159,8 +159,13 @@ class PopoutHandle implements PopoutWindowHandle {
     this.styles = new PopoutStyleSync(doc, this.styleRoot);
     Object.assign(doc.body.style, { margin: '0', padding: '0', overflow: 'hidden' });
     doc.body.appendChild(this.container);
-    // Only hurries the watcher along: `closed` is not yet set, and a reload fires it too.
-    this.window.addEventListener('pagehide', () => { setTimeout(this.watch, 0); setTimeout(this.watch, 50); });
+    this.window.addEventListener('pagehide', () => {
+      // Out before the page unloads: the browser removes the listeners of everything still in it.
+      document.adoptNode(this.container);
+      // Closed or reloaded is for the watcher to tell: `closed` is not yet set.
+      setTimeout(this.watch, 0);
+      setTimeout(this.watch, 50);
+    });
   }
 
   private watch = (): void => {

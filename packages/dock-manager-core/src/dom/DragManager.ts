@@ -1,22 +1,15 @@
 import type { DockPosition, PreventableDockEvent, PanelConfig } from '../types/dock';
 import { createPreventableEvent } from '../types/dock';
+import { copyTheme } from '../theme/DockTheme';
 
-export const THEME_COLORS = {
-  light: {
-    bg: 'rgba(255,255,255,0.92)', border: 'rgba(0,0,0,0.2)', accent: 'rgba(41,121,255,0.8)',
-    text: '#555', previewBg: 'rgba(41,121,255,0.12)', previewBorder: 'rgba(41,121,255,0.5)',
-    ghost: 'rgba(255,255,255,0.95)', ghostBorder: 'rgba(0,0,0,0.25)',
-    indicatorBg: 'rgba(255,255,255,0.92)', indicatorBorder: 'rgba(0,0,0,0.25)',
-    indicatorActiveBg: 'rgba(41,121,255,0.2)', indicatorActiveBorder: 'rgba(41,121,255,0.7)',
-  },
-  dark: {
-    bg: 'rgba(45,45,48,0.95)', border: 'rgba(255,255,255,0.2)', accent: 'rgba(0,122,204,0.8)',
-    text: '#aaa', previewBg: 'rgba(0,122,204,0.15)', previewBorder: 'rgba(0,122,204,0.5)',
-    ghost: 'rgba(45,45,48,0.95)', ghostBorder: 'rgba(255,255,255,0.25)',
-    indicatorBg: 'rgba(50,50,55,0.92)', indicatorBorder: 'rgba(255,255,255,0.25)',
-    indicatorActiveBg: 'rgba(0,122,204,0.3)', indicatorActiveBorder: 'rgba(0,122,204,0.8)',
-  },
+/** The theme's colours, which the layer that holds these elements carries. */
+const COLORS = {
+  text: 'hsl(var(--dock-text))', ghost: 'hsl(var(--dock-surface) / 0.95)', ghostBorder: 'hsl(var(--dock-text) / 0.25)',
+  previewBg: 'hsl(var(--dock-primary) / 0.15)', previewBorder: 'hsl(var(--dock-primary) / 0.5)',
+  indicatorBg: 'hsl(var(--dock-surface) / 0.92)', indicatorBorder: 'hsl(var(--dock-text) / 0.25)',
+  indicatorActiveBg: 'hsl(var(--dock-primary) / 0.25)', indicatorActiveBorder: 'hsl(var(--dock-primary))',
 };
+const shadow = (size: string, opacity: number) => `box-shadow:${size} hsl(var(--dock-float-shadow) / ${opacity});`;
 
 export interface DockDragManagerOptions {
   containerElement: HTMLElement;
@@ -29,13 +22,12 @@ export interface DockDragManagerOptions {
   allowRootDock?: boolean;
   /** Which groups take the dragged panel; null asks about the outer edges. */
   canDrop?: (sourceId: string, targetId: string | null) => boolean;
-  theme: 'light' | 'dark';
 }
 
-const caretSVG = (color: string, rot: number, s = 14) =>
-  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" style="transform:rotate(${rot}deg)"><polyline points="6,18 12,12 18,18" stroke="${color}" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
-const centerSVG = (color: string) =>
-  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="5" y="5" width="14" height="14" rx="1.5" stroke="${color}" stroke-width="2" fill="none"/></svg>`;
+const caretSVG = (rot: number, s = 14) =>
+  `<svg width="${s}" height="${s}" viewBox="0 0 24 24" fill="none" style="transform:rotate(${rot}deg)"><polyline points="6,18 12,12 18,18" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/></svg>`;
+const CENTER_SVG =
+  `<svg width="14" height="14" viewBox="0 0 24 24" fill="none"><rect x="5" y="5" width="14" height="14" rx="1.5" stroke="currentColor" stroke-width="2" fill="none"/></svg>`;
 const isBtn = (el: HTMLElement) => el.tagName === 'BUTTON' || el.closest('button');
 const hitTest = (cx: number, cy: number, r: DOMRect) => cx >= r.left && cx <= r.right && cy >= r.top && cy <= r.bottom;
 const clearRaf = (id: number | null) => { if (id !== null) cancelAnimationFrame(id); return null; };
@@ -47,17 +39,16 @@ const resolveDraggable = (target: HTMLElement) => {
 export class DragManager {
   private container: HTMLElement;
   private options: DockDragManagerOptions;
-  private theme: 'light' | 'dark';
   private isPending = false; private isDragging = false; private isReordering = false; private skipGhost = false;
   private sourceId = ''; private sourceTitle = ''; private startX = 0; private startY = 0;
   private sourcePaneRect: DOMRect | null = null; private sourcePaneElement: HTMLElement | null = null;
   private currentTargetId: string | null = null; private currentPosition: DockPosition | null = null;
   private moveRafId: number | null = null; private longPressTimer: ReturnType<typeof setTimeout> | null = null;
   private touchStartX = 0; private touchStartY = 0; private tabReorder = new TabReorderManager();
-  private ghostEl: HTMLDivElement | null = null; private previewEl: HTMLDivElement | null = null;
+  private layerEl: HTMLDivElement | null = null; private ghostEl: HTMLDivElement | null = null; private previewEl: HTMLDivElement | null = null;
   private paneIndicators = new Map<string, { container: HTMLDivElement; rect: DOMRect }>(); private edgeIndicators: HTMLDivElement[] = [];
   constructor(options: DockDragManagerOptions) {
-    this.container = options.containerElement; this.options = options; this.theme = options.theme;
+    this.container = options.containerElement; this.options = options;
     this.container.addEventListener('mousedown', this.onContainerMouseDown);
     this.container.addEventListener('touchstart', this.onContainerTouchStart, { passive: false });
   }
@@ -65,7 +56,6 @@ export class DragManager {
     this.skipGhost = skipGhost;
     this.beginTracking(sourceId, sourceTitle, event.clientX, event.clientY);
   }
-  setTheme(theme: 'light' | 'dark'): void { this.options.theme = theme; this.theme = theme; }
   setAllowRootDock(allow: boolean | undefined): void { this.options.allowRootDock = allow; }
   setOnSelect(onSelect: DockDragManagerOptions['onSelect']): void { this.options.onSelect = onSelect; }
   setOnWillDrop(onWillDrop: DockDragManagerOptions['onWillDrop']): void { this.options.onWillDrop = onWillDrop; }
@@ -219,15 +209,24 @@ export class DragManager {
     this.removeAllDOM();
     if (this.sourcePaneElement) { this.sourcePaneElement.style.opacity = '1'; this.sourcePaneElement = null; }
   }
+  /** Holds what a drag shows, over the whole page and in the theme of the dock. */
+  private layer(): HTMLElement {
+    if (!this.layerEl) {
+      this.layerEl = document.createElement('div'); this.layerEl.className = 'dock-drag-layer';
+      copyTheme(this.container, this.layerEl);
+      document.body.appendChild(this.layerEl);
+    }
+    return this.layerEl;
+  }
   private ghostDims() { return { w: this.sourcePaneRect ? Math.round(this.sourcePaneRect.width) : 280, h: this.sourcePaneRect ? Math.round(this.sourcePaneRect.height) : 180 }; }
   private createGhost(x: number, y: number): void {
-    const c = THEME_COLORS[this.theme], { w: gW, h: gH } = this.ghostDims(), el = document.createElement('div');
-    el.style.cssText = `position:fixed;left:${x - Math.round(gW / 2)}px;top:${y - 14}px;z-index:10001;pointer-events:none;width:${gW}px;height:${gH}px;background-color:${c.ghost};border:1px solid ${c.ghostBorder};border-radius:4px;box-shadow:0 8px 24px rgba(0,0,0,0.25);overflow:hidden;opacity:0.75;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif;`;
+    const c = COLORS, { w: gW, h: gH } = this.ghostDims(), el = document.createElement('div');
+    el.style.cssText = `position:fixed;left:${x - Math.round(gW / 2)}px;top:${y - 14}px;z-index:10001;pointer-events:none;width:${gW}px;height:${gH}px;background-color:${c.ghost};border:1px solid ${c.ghostBorder};border-radius:4px;${shadow('0 8px 24px', 0.25)}overflow:hidden;opacity:0.75;font-family:-apple-system,BlinkMacSystemFont,Segoe UI,system-ui,sans-serif;`;
     const tb = document.createElement('div');
     tb.style.cssText = `display:flex;align-items:center;justify-content:space-between;padding:6px 12px;font-size:12px;font-weight:500;border-bottom:1px solid ${c.ghostBorder};color:${c.text};min-height:32px;`;
     tb.textContent = this.sourceTitle; el.appendChild(tb);
     const ct = document.createElement('div'); ct.style.cssText = `flex:1;background:${c.ghost};`; el.appendChild(ct);
-    document.body.appendChild(el); this.ghostEl = el;
+    this.layer().appendChild(el); this.ghostEl = el;
   }
   private moveGhost(x: number, y: number): void {
     if (!this.ghostEl) return;
@@ -236,9 +235,9 @@ export class DragManager {
   private setGhostVisible(v: boolean): void { if (this.ghostEl) this.ghostEl.style.display = v ? '' : 'none'; }
   private showPreview(rect: DOMRect, pos: DockPosition): void {
     if (!this.previewEl) {
-      const c = THEME_COLORS[this.theme], el = document.createElement('div');
+      const c = COLORS, el = document.createElement('div');
       el.style.cssText = `position:fixed;z-index:10000;pointer-events:none;background-color:${c.previewBg};border:1px solid ${c.previewBorder};border-radius:2px;transition:left 0.08s,top 0.08s,width 0.08s,height 0.08s;`;
-      document.body.appendChild(el); this.previewEl = el;
+      this.layer().appendChild(el); this.previewEl = el;
     }
     let { left: l, top: t, width: w, height: h } = rect;
     if (pos === 'left') w /= 2; else if (pos === 'right') { l += w / 2; w /= 2; }
@@ -248,12 +247,12 @@ export class DragManager {
   private hidePreview(): void { if (this.previewEl) this.previewEl.style.opacity = '0'; }
   private createAllPaneIndicators(): void {
     this.removeAllPaneIndicators();
-    const c = THEME_COLORS[this.theme], S = 28, G = 4, half = S / 2;
-    const base = `position:absolute;width:${S}px;height:${S}px;background:${c.indicatorBg};border:1.5px solid ${c.indicatorBorder};border-radius:5px;display:flex;align-items:center;justify-content:center;transition:background-color 0.12s,border-color 0.12s,box-shadow 0.12s;pointer-events:auto;box-shadow:0 1px 4px rgba(0,0,0,0.12);`;
+    const c = COLORS, S = 28, G = 4, half = S / 2;
+    const base = `position:absolute;width:${S}px;height:${S}px;background:${c.indicatorBg};border:1.5px solid ${c.indicatorBorder};border-radius:5px;display:flex;align-items:center;justify-content:center;transition:background-color 0.12s,border-color 0.12s,box-shadow 0.12s;pointer-events:auto;${shadow('0 1px 4px', 0.12)}color:${c.text};`;
     const defs: [string, number, number, string][] = [
-      ['top', -half, -S - half - G, caretSVG(c.text, 0)], ['left', -S - half - G, -half, caretSVG(c.text, -90)],
-      ['center', -half, -half, centerSVG(c.text)], ['right', half + G, -half, caretSVG(c.text, 90)],
-      ['bottom', -half, half + G, caretSVG(c.text, 180)],
+      ['top', -half, -S - half - G, caretSVG(0)], ['left', -S - half - G, -half, caretSVG(-90)],
+      ['center', -half, -half, CENTER_SVG], ['right', half + G, -half, caretSVG(90)],
+      ['bottom', -half, half + G, caretSVG(180)],
     ];
     for (const target of this.container.querySelectorAll<HTMLElement>('[data-dock-target]')) {
       const tid = target.getAttribute('data-dock-target');
@@ -269,7 +268,7 @@ export class DragManager {
         el.setAttribute('data-pos', pos); el.setAttribute('data-target-id', tid);
         el.style.cssText = `${base}left:${l}px;top:${t}px;`; el.innerHTML = svg; cont.appendChild(el);
       }
-      document.body.appendChild(cont); this.paneIndicators.set(tid, { container: cont, rect });
+      this.layer().appendChild(cont); this.paneIndicators.set(tid, { container: cont, rect });
     }
   }
   private removeAllPaneIndicators(): void { for (const [, e] of this.paneIndicators) e.container.remove(); this.paneIndicators.clear(); }
@@ -281,23 +280,22 @@ export class DragManager {
     return null;
   }
   private updatePaneActive(activeTid: string | null, activePos: DockPosition | null): void {
-    const c = THEME_COLORS[this.theme];
+    const c = COLORS;
     for (const [tid, entry] of this.paneIndicators)
       for (const el of entry.container.querySelectorAll('[data-pos]')) {
         const on = tid === activeTid && el.getAttribute('data-pos') === activePos, h = el as HTMLElement;
         h.style.backgroundColor = on ? c.indicatorActiveBg : 'transparent';
         h.style.borderColor = on ? c.indicatorActiveBorder : c.indicatorBorder;
-        const svg = el.querySelector('svg');
-        if (svg) { const clr = on ? c.indicatorActiveBorder : c.text; svg.querySelectorAll('path,polyline,rect,line').forEach(s => { if (s.getAttribute('stroke')) (s as SVGElement).setAttribute('stroke', clr); if (s.getAttribute('fill') && s.getAttribute('fill') !== 'none') (s as SVGElement).setAttribute('fill', clr); }); }
+        h.style.color = on ? c.indicatorActiveBorder : c.text;
       }
   }
   private createEdgeIndicators(): void {
     this.removeEdgeIndicators();
-    const cr = this.container.getBoundingClientRect(), c = THEME_COLORS[this.theme], S = 24;
+    const cr = this.container.getBoundingClientRect(), c = COLORS, S = 24;
     for (const [pos, x, y, rot] of [['top', cr.left + cr.width / 2 - S / 2, cr.top + 8, 0], ['bottom', cr.left + cr.width / 2 - S / 2, cr.bottom - S - 8, 180], ['left', cr.left + 8, cr.top + cr.height / 2 - S / 2, -90], ['right', cr.right - S - 8, cr.top + cr.height / 2 - S / 2, 90]] as [DockPosition, number, number, number][]) {
       const el = document.createElement('div'); el.setAttribute('data-edge-pos', pos);
-      el.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:10003;width:${S}px;height:${S}px;display:flex;align-items:center;justify-content:center;background:${c.indicatorBg};border:1.5px solid ${c.indicatorBorder};border-radius:5px;pointer-events:auto;cursor:pointer;box-shadow:0 2px 6px rgba(0,0,0,0.15);transition:background-color 0.12s,border-color 0.12s,transform 0.12s,box-shadow 0.12s;`;
-      el.innerHTML = caretSVG(c.text, rot, 12); document.body.appendChild(el); this.edgeIndicators.push(el);
+      el.style.cssText = `position:fixed;left:${x}px;top:${y}px;z-index:10003;width:${S}px;height:${S}px;display:flex;align-items:center;justify-content:center;background:${c.indicatorBg};border:1.5px solid ${c.indicatorBorder};border-radius:5px;pointer-events:auto;cursor:pointer;${shadow('0 2px 6px', 0.15)}color:${c.text};transition:background-color 0.12s,border-color 0.12s,transform 0.12s,box-shadow 0.12s;`;
+      el.innerHTML = caretSVG(rot, 12); this.layer().appendChild(el); this.edgeIndicators.push(el);
     }
   }
   private removeEdgeIndicators(): void { for (const el of this.edgeIndicators) el.remove(); this.edgeIndicators = []; }
@@ -306,24 +304,25 @@ export class DragManager {
     return null;
   }
   private updateEdgeActive(activePos: DockPosition | null): void {
-    const c = THEME_COLORS[this.theme];
+    const c = COLORS;
     for (const el of this.edgeIndicators) {
       const on = el.getAttribute('data-edge-pos') === activePos;
       el.style.backgroundColor = on ? c.indicatorActiveBg : c.indicatorBg;
       el.style.borderColor = on ? c.indicatorActiveBorder : c.indicatorBorder;
       el.style.transform = on ? 'scale(1.15)' : 'scale(1)';
-      el.querySelector('svg')?.querySelectorAll('polyline').forEach(s => s.setAttribute('stroke', on ? c.indicatorActiveBorder : c.text));
+      el.style.color = on ? c.indicatorActiveBorder : c.text;
     }
   }
   private setDockIndicatorsVisible(v: boolean): void {
     const d = v ? '' : 'none';
     for (const [, e] of this.paneIndicators) e.container.style.display = d;
-    for (const el of this.edgeIndicators) el.style.display = d;
+    for (const el of this.edgeIndicators) el.style.display = v ? 'flex' : 'none';
   }
   private removeAllDOM(): void {
     if (this.ghostEl) { this.ghostEl.remove(); this.ghostEl = null; }
     if (this.previewEl) { this.previewEl.remove(); this.previewEl = null; }
     this.removeAllPaneIndicators(); this.removeEdgeIndicators();
+    this.layerEl?.remove(); this.layerEl = null;
   }
 }
 

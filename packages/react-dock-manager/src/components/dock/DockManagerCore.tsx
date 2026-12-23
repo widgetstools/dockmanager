@@ -84,6 +84,8 @@ export interface DockManagerCoreProps extends PopoutOptions {
   theme?: 'light' | 'dark' | DockTheme;
   /** Whether to show edge dock indicators. Defaults to true. */
   allowRootDock?: boolean;
+  /** The dock's shortcuts. False leaves those keys to the app. Defaults to true. */
+  keyboardShortcuts?: boolean;
   /** Custom strings for UI elements (tooltips, context menu, etc.) */
   resourceStrings?: Partial<DockResourceStrings>;
   /** Additional className for the root container */
@@ -131,6 +133,7 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
       onSaveLayout,
       theme = 'light',
       allowRootDock,
+      keyboardShortcuts,
       resourceStrings,
       className,
       allowPopout,
@@ -172,6 +175,7 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
         initialState,
         theme,
         allowRootDock,
+        keyboardShortcuts,
         resourceStrings,
         allowPopout,
         popoutUrl,
@@ -248,9 +252,10 @@ export const DockManagerCore = forwardRef<DockManagerCoreHandle, DockManagerCore
       dockRef.current.updateOptions({
         ...(theme !== undefined && { theme }),
         allowRootDock,
+        keyboardShortcuts,
         resourceStrings, // undefined brings the defaults back
       });
-    }, [themeKey, allowRootDock, resourceStrings]); // eslint-disable-line react-hooks/exhaustive-deps
+    }, [themeKey, allowRootDock, keyboardShortcuts, resourceStrings]); // eslint-disable-line react-hooks/exhaustive-deps
 
     useEffect(() => {
       dockRef.current?.updateOptions({ allowPopout: allowPopout ?? true, popoutUrl, popoutAdapter, onPopoutOpened, onPopoutClosed, onPopoutFailed });

@@ -132,7 +132,6 @@ describe('Minor Features', () => {
         containerElement: container,
         onDrop: vi.fn(),
         onFloat: vi.fn(),
-        theme: 'light',
       });
 
       // Start drag manually
@@ -160,7 +159,6 @@ describe('Minor Features', () => {
         onDrop: vi.fn(),
         onFloat: vi.fn(),
         allowRootDock: false,
-        theme: 'light',
       });
 
       // The DockDragManager will skip createEdgeIndicators when allowRootDock is false

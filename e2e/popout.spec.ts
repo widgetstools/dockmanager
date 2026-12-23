@@ -97,6 +97,24 @@ test.describe('Popout windows', () => {
     expect(win.isClosed()).toBe(false);
   });
 
+  // The browser removes the listeners of everything still in a window as it unloads.
+  test('the panel still answers after its window is reloaded', async ({ page }) => {
+    const win = await popout(page, 'Document 2');
+    await win.reload();
+    await win.locator('textarea').fill('after the reload');
+    await expect(win.locator('.dock-floating-title')).toHaveText('Document 2 ●');
+    await win.locator('[data-action="dock-popout"]').click();
+    await expect(page.locator('textarea').filter({ visible: true })).toHaveValue('after the reload');
+  });
+
+  test('the panel still answers after its window is closed', async ({ page }) => {
+    const win = await popout(page, 'Document 2');
+    await win.close({ runBeforeUnload: true });
+    await expect(page.locator('[role="tab"][data-tab-id="doc2"]')).toHaveCount(1);
+    await page.locator('textarea').filter({ visible: true }).fill('after the close');
+    await expect(page.locator('[role="tab"][data-tab-id="doc2"]')).toContainText('●');
+  });
+
   test('theme changes reach the window', async ({ page }) => {
     const title = (await page.locator('[role="tab"]').first().textContent())!.trim();
     const win = await popout(page, title);
